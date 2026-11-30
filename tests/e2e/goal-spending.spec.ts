@@ -13,10 +13,10 @@ test("a card purchase counts immediately against a goal without a payment step",
   await expect(card.getByText("$100.00 left to spend")).toBeVisible();
 
   await page.goto("/transactions");
-  await page.getByRole("button", { name: "Use goal funds for Metro transit" }).click();
+  await page.getByRole("button", { name: "Use goal funds for Metro transit", exact: true }).click();
   await page.getByRole("combobox", { name: "Savings goal" }).selectOption({ label: "Visit family · $100.00 saved" });
   await page.getByRole("button", { name: "Use goal funds", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Goal funds for Metro transit" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Goal funds for Metro transit", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Category for Metro transit, currently Transport" })).toBeVisible();
 
   await page.goto("/goals");

@@ -1,10 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
+import { categoryBudgets } from "../../lib/categories.ts";
 
-export type Category = { id: number; name: string; color: string; limit_cents: number; spent: number; activity: number };
+export type Category = { id: number; name: string; color: string; parent_id: number | null; limit_cents: number | null; spent: number; activity: number };
 
 export function categories(db: DatabaseSync, userId: number, month: string) {
   return db.prepare(`
-    SELECT c.id, c.name, c.color, COALESCE(l.limit_cents, 0) AS limit_cents,
+    SELECT c.id, c.name, c.color, c.parent_id, l.limit_cents,
       COALESCE(SUM(CASE WHEN t.pending = 0 THEN -t.amount_cents END), 0) AS spent,
       (SELECT COUNT(*) FROM transactions WHERE category_id = c.id AND account_id IN (SELECT id FROM accounts WHERE user_id = c.user_id)) AS activity
     FROM categories c
@@ -31,8 +32,10 @@ export function uncategorizedSpending(db: DatabaseSync, userId: number, month: s
 }
 
 export function budgetTotals(list: Category[], uncategorized: number) {
+  const budgets = categoryBudgets(list);
   return {
     spent: list.reduce((total, category) => total + category.spent, uncategorized),
-    planned: list.reduce((total, category) => total + category.limit_cents, 0),
+    planned: list.filter((category) => category.parent_id === null)
+      .reduce((total, category) => total + (budgets.get(category.id)?.limit ?? 0), 0),
   };
 }

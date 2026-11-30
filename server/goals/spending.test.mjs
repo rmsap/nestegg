@@ -96,8 +96,7 @@ test("the goals migration upgrades an existing account and transaction in one st
   `);
 
   initialize(db);
-  assert.deepEqual(migrations.filter(({ version }) => version > 11).map(({ version }) => version), [12]);
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 12);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, migrations.length);
   assert.equal(fundingAccounts(db, 1, 1)[0].goal_buffer_cents, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM transactions").get().count, 2);
   insertGoal(db, 1, { name: "Trip", target_cents: 70000, account_id: 1 });
