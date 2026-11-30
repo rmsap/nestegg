@@ -8,13 +8,14 @@ import { budgetIncome, budgetTotals, categories, uncategorizedSpending } from ".
 import { database } from "../../server/db/connection";
 import { currentUser } from "../../server/session";
 import { CategoryList } from "./category-list";
+import { AddCategory } from "./add-category";
 
 export const dynamic = "force-dynamic";
 
 export default async function BudgetPage({ searchParams }: {
-  searchParams: Promise<{ edit?: string | string[]; notice?: string | string[]; month?: string | string[] }>;
+  searchParams: Promise<{ add?: string | string[]; notice?: string | string[]; month?: string | string[] }>;
 }) {
-  const { edit, notice, month: selectedMonth } = await searchParams;
+  const { add, notice, month: selectedMonth } = await searchParams;
   const month = reportingMonth(selectedMonth);
   const user = await currentUser();
   const db = database();
@@ -25,7 +26,7 @@ export default async function BudgetPage({ searchParams }: {
 
   return <>
     <PageHeading title="Budget" period={{ month, path: "/budget" }} />
-    {typeof notice === "string" && <p className="mb-4 rounded-lg bg-accent px-2.5 py-1.5 text-sm" role="status">{notice}</p>}
+    {add !== "1" && typeof notice === "string" && <p className="mb-4 rounded-lg bg-accent px-2.5 py-1.5 text-sm" role="status">{notice}</p>}
     <MetricGrid>
       <Metric label="Remaining" value={planned - spent} primary />
       <Metric label="Expected income" value={expectedIncome} />
@@ -34,6 +35,7 @@ export default async function BudgetPage({ searchParams }: {
     {uncategorized !== 0 && <Panel className="mb-4" heading="Uncategorized" headingAside={<strong>{money(uncategorized)}</strong>}>
       <Link href={`/transactions?month=${month}&category=Uncategorized`}>Review transactions</Link>
     </Panel>}
-    <CategoryList key={month} list={list} editing={edit === "1"} month={month} />
+    <CategoryList key={month} list={list} month={month} />
+    {add === "1" && <AddCategory list={list} month={month} notice={typeof notice === "string" ? notice : undefined} />}
   </>;
 }
