@@ -14,7 +14,7 @@ npm.cmd run dev
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The development and start scripts bind to loopback. Use fictional data during this phase. Application authentication is planned before deployment or ingestion of real financial data.
 
-Open **Budget** to add a category. **Edit categories** opens the limits and shows an × beside each name. Deleting a category with transactions requires a destination category. **Transactions** supports search, category filters, and review.
+Open **Budget** and press **+** to add a category. Click a category name or budget to edit it, press Enter to save or Escape to cancel, or click away to save a valid change. The color dot opens a color picker, and the **⋯** menu contains parent selection and deletion. Deleting a category with transactions requires a destination category. **Transactions** supports search, category filters, and review.
 
 On **Goals**, choose a funding account for each goal. Nestegg automatically splits available cash among that account’s unfinished goals when you create a goal or sync the account. Set an optional **Cash buffer** to keep money available for other expenses. Existing reservations stay in place if a withdrawal creates a shortfall, and funding resumes when the balance covers the reservations and buffer.
 

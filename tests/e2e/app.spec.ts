@@ -97,7 +97,9 @@ test("inline review saves a memo that remains collapsed until opened", async ({ 
 
 test("budget categories can be added, edited and deleted with transaction reassignment", async ({ page }) => {
   await page.goto("/budget");
-  await expect(page.getByLabel("Delete Housing category")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Edit categories" })).toHaveCount(0);
+  await expect(page.getByLabel("Category name")).toHaveCount(0);
+  await page.getByRole("link", { name: "Add category", exact: true }).click();
   const name = page.getByLabel("Category name");
   const status = page.getByRole("status");
   await name.fill("Uncategorized");
@@ -109,17 +111,18 @@ test("budget categories can be added, edited and deleted with transaction reassi
   await expect(status).toHaveText("Category added.");
   await expect(page.getByRole("heading", { name: "Test subscriptions" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Edit categories" }).click();
-  const limit = page.getByLabel("Test subscriptions monthly limit");
+  await page.getByRole("button", { name: "Test subscriptions monthly limit" }).click();
+  const limit = page.getByRole("spinbutton", { name: "Test subscriptions monthly limit" });
   await limit.fill("42.50");
+  await limit.press("Enter");
+  await expect(page.getByRole("button", { name: "Test subscriptions monthly limit" })).toHaveText("$42.50");
   await page.getByLabel("Test subscriptions color").fill("#336699");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(status).toHaveText("Categories saved.");
-  await page.getByRole("link", { name: "Edit categories" }).click();
-  await expect(limit).toHaveValue("42.50");
+  await page.getByRole("heading", { name: "Budget", exact: true }).click();
+  await page.reload();
   await expect(page.getByLabel("Test subscriptions color")).toHaveValue("#336699");
 
-  await page.getByLabel("Delete Housing category").click();
+  await page.getByLabel("Options for Housing").click();
+  await page.locator("summary:visible").filter({ hasText: /^Delete category$/ }).click();
   await page.getByRole("combobox", { name: "Move transactions to" }).selectOption({ label: "Test subscriptions" });
   await page.getByRole("button", { name: "Delete category" }).click();
   await expect(status).toHaveText("Category deleted.");

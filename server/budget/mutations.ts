@@ -2,6 +2,48 @@ import type { DatabaseSync } from "node:sqlite";
 
 export class CategoryHierarchyError extends Error {}
 
+export type CategoryChange =
+  | { field: "name" | "color"; value: string }
+  | { field: "parent" | "limit"; value: number | null };
+
+export function updateCategory(db: DatabaseSync, userId: number, categoryId: number, month: string, change: CategoryChange) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (!db.prepare("SELECT 1 FROM categories WHERE id = ? AND user_id = ?").get(categoryId, userId)) {
+      throw new CategoryHierarchyError("This category is no longer available.");
+    }
+    switch (change.field) {
+      case "name":
+        if (db.prepare("SELECT 1 FROM categories WHERE user_id = ? AND name = ? AND id <> ?").get(userId, change.value, categoryId)) {
+          throw new CategoryHierarchyError("A category with that name already exists.");
+        }
+        db.prepare("UPDATE categories SET name = ? WHERE id = ? AND user_id = ?").run(change.value, categoryId, userId);
+        break;
+      case "color":
+        db.prepare("UPDATE categories SET color = ? WHERE id = ? AND user_id = ?").run(change.value, categoryId, userId);
+        break;
+      case "parent":
+        validateHierarchy(db, userId, [{ id: categoryId, parentId: change.value }]);
+        db.prepare("UPDATE categories SET parent_id = ? WHERE id = ? AND user_id = ?").run(change.value, categoryId, userId);
+        break;
+      case "limit":
+        db.prepare("INSERT INTO budget_months (user_id, month) VALUES (?, ?) ON CONFLICT DO NOTHING").run(userId, month);
+        if (change.value === null) {
+          db.prepare("DELETE FROM budget_limits WHERE user_id = ? AND month = ? AND category_id = ?").run(userId, month, categoryId);
+        } else {
+          db.prepare(`
+            INSERT INTO budget_limits (user_id, month, category_id, limit_cents) VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id, month, category_id) DO UPDATE SET limit_cents = excluded.limit_cents
+          `).run(userId, month, categoryId, change.value);
+        }
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 function validateHierarchy(db: DatabaseSync, userId: number, changes: { id: number; parentId: number | null }[]) {
   const rows = db.prepare("SELECT id, parent_id FROM categories WHERE user_id = ?").all(userId);
   const parents = new Map(rows.map((row) => [Number(row.id), row.parent_id === null ? null : Number(row.parent_id)]));
