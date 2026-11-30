@@ -535,6 +535,34 @@ export const migrations = [
       CREATE INDEX goal_purchase_goal ON goal_purchases(goal_id);
     `,
   },
+  {
+    version: 13,
+    sql: `
+      ALTER TABLE categories ADD COLUMN parent_id INTEGER REFERENCES categories(id) ON DELETE SET NULL;
+      CREATE INDEX category_parent ON categories(parent_id);
+      CREATE TRIGGER category_parent_insert BEFORE INSERT ON categories
+      WHEN NEW.parent_id IS NOT NULL
+      BEGIN
+        SELECT RAISE(ABORT, 'Invalid category parent') WHERE NOT EXISTS (
+          SELECT 1 FROM categories WHERE id = NEW.parent_id AND user_id = NEW.user_id
+        );
+      END;
+      CREATE TRIGGER category_parent_update BEFORE UPDATE OF parent_id, user_id ON categories
+      WHEN NEW.parent_id IS NOT NULL
+      BEGIN
+        SELECT RAISE(ABORT, 'Invalid category parent') WHERE NOT EXISTS (
+          SELECT 1 FROM categories WHERE id = NEW.parent_id AND user_id = NEW.user_id
+        );
+        SELECT RAISE(ABORT, 'Category hierarchy contains a cycle') WHERE NEW.id IN (
+          WITH RECURSIVE ancestors(id) AS (
+            SELECT NEW.parent_id UNION
+            SELECT c.parent_id FROM categories c JOIN ancestors a ON c.id = a.id
+            WHERE c.parent_id IS NOT NULL
+          ) SELECT id FROM ancestors
+        );
+      END;
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

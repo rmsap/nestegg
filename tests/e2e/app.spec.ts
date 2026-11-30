@@ -104,7 +104,7 @@ test("budget categories can be added, edited and deleted with transaction reassi
   await page.getByRole("button", { name: "Add category" }).click();
   await expect(status).toHaveText("That category name is reserved.");
   await name.fill("Test subscriptions");
-  await page.getByLabel("Monthly limit", { exact: true }).fill("30");
+  await page.getByLabel("Monthly limit (optional)", { exact: true }).fill("30");
   await page.getByRole("button", { name: "Add category" }).click();
   await expect(status).toHaveText("Category added.");
   await expect(page.getByRole("heading", { name: "Test subscriptions" })).toBeVisible();

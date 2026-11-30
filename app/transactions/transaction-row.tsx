@@ -11,7 +11,7 @@ import { saveTransactionReview } from "./actions";
 import { CategoryChip } from "./category-chip";
 import { GoalSpendPicker } from "./goal-spend-picker";
 
-export type CategoryChoice = { id: number; name: string; color: string };
+export type CategoryChoice = { id: number; name: string; color: string; label?: string };
 
 const expansionCard = "col-start-2 col-end-[-1] mt-1 rounded-lg border border-line bg-inset p-2.5 compact:row-start-3";
 
@@ -114,7 +114,7 @@ export function TransactionRow({ transaction, categoryChoices, goalChoices, hasL
         ? <select name="category" aria-label="Category" className="max-w-[min(220px,100%)] flex-[1_1_140px]"
             defaultValue={String(category_id ?? "")} disabled={saving}>
           <option value="">{uncategorized}</option>
-          {categoryChoices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          {categoryChoices.map(({ id, name, label }) => <option key={id} value={id}>{label ?? name}</option>)}
         </select>
         : <Chip>{category}</Chip>}
       <input type="text" name="memo" className="flex-[3_1_160px]" aria-label="Memo (optional)" placeholder="Memo (optional)"

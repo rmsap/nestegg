@@ -4,6 +4,7 @@ import { Button } from "../../components/ui/button";
 import { Field } from "../../components/ui/field";
 import { Panel } from "../../components/ui/panel";
 import { income, transfer, uncategorized } from "../../lib/finance";
+import { categoryHierarchy } from "../../lib/categories";
 import { categories } from "../../server/budget/queries";
 import { reportingMonth } from "../../lib/reporting";
 import { transactions } from "../../server/transactions/queries";
@@ -24,9 +25,14 @@ export default async function TransactionsPage({ searchParams }: {
   const user = await currentUser();
   const db = database();
   const list = categories(db, user.id, month);
-  const categoryChoices = list.map(({ id, name, color }) => ({ id, name, color }));
+  const hierarchy = categoryHierarchy(list);
+  const categoryChoices = hierarchy.map(({ category: { id, name, color }, label }) => ({ id, name, color, label }));
+  const selectedCategory = list.find(({ name }) => name === selected);
+  const selectedIds = new Set(hierarchy.filter(({ category, ancestors }) =>
+    category.id === selectedCategory?.id || (selectedCategory && ancestors.includes(selectedCategory.id)))
+    .map(({ category }) => category.id));
   const filtered = transactions(db, user.id, month).filter((item) =>
-    (!selected || item.category === selected) &&
+    (!selected || (selectedCategory ? selectedIds.has(item.category_id ?? 0) : item.category === selected)) &&
     `${item.merchant} ${item.account}`.toLowerCase().includes(search)
   );
 
@@ -39,8 +45,8 @@ export default async function TransactionsPage({ searchParams }: {
         <Field label="Category">
           <select name="category" defaultValue={selected}>
             <option value="">All categories</option>
-            {[...new Set([...list.map((category) => category.name), uncategorized, income, transfer])].map((name) =>
-              <option key={name}>{name}</option>)}
+            {hierarchy.map(({ category, label }) => <option key={category.id} value={category.name}>{label}</option>)}
+            {[uncategorized, income, transfer].map((name) => <option key={name}>{name}</option>)}
           </select>
         </Field>
         <Button type="submit" variant="primary">Filter</Button>

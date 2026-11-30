@@ -44,7 +44,7 @@ function ledger(t) {
 test("monthly budget totals count posted expenses and refunds, excluding income, transfers, holds and removed rows", (t) => {
   const { db, food } = ledger(t);
   const list = categories(db, 1, month);
-  assert.deepEqual(list[0], { id: food, name: "Food", color: "#123456", limit_cents: 5000, spent: 1700, activity: 5 });
+  assert.deepEqual(list[0], { id: food, name: "Food", color: "#123456", parent_id: null, limit_cents: 5000, spent: 1700, activity: 5 });
   assert.equal(budgetIncome(db, 1, month), 10000);
   assert.equal(budgetIncome(db, 1, "2026-10"), 0);
   assert.equal(uncategorizedSpending(db, 1, month), 400);
@@ -54,7 +54,7 @@ test("monthly budget totals count posted expenses and refunds, excluding income,
 test("category edits persist the color across months while keeping limits period-specific", (t) => {
   const { db, food } = ledger(t);
   assert.equal(insertCategory(db, 1, "Food", "2026-12", 100, "#000000"), false);
-  assert.equal(categories(db, 1, "2026-12")[0].limit_cents, 0);
+  assert.equal(categories(db, 1, "2026-12")[0].limit_cents, null);
   updateCategories(db, 1, "2026-12", [{ id: food, limit: 7000, color: "#abcdef" }]);
   updateCategories(db, 1, "2026-12", [{ id: food, limit: 7500, color: "#abcdef" }]);
   assert.equal(categories(db, 1, "2026-12")[0].limit_cents, 7500);

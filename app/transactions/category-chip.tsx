@@ -16,7 +16,7 @@ export function CategoryChip({ transactionId, merchant, categoryId, choices }: {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const options = [{ value: "", name: uncategorized },
-    ...choices.map(({ id, name }) => ({ value: String(id), name }))];
+    ...choices.map(({ id, name, label }) => ({ value: String(id), name: label ?? name }))];
   const selected = choices.find((choice) => String(choice.id) === value);
   const label = selected?.name ?? uncategorized;
 
