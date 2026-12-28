@@ -1,0 +1,24 @@
+export type Page = { href: string; label: string };
+
+export const mainPages = [
+  { href: "/", label: "Overview" },
+  { href: "/accounts", label: "Accounts" },
+  { href: "/transactions", label: "Transactions" },
+  { href: "/budget", label: "Budget" },
+  { href: "/goals", label: "Goals" },
+] as const satisfies readonly Page[];
+
+export const footerPages = [
+  { href: "/connections", label: "Connections" },
+  { href: "/settings", label: "Settings" },
+] as const satisfies readonly Page[];
+
+export type PageHref = (typeof mainPages)[number]["href"] | (typeof footerPages)[number]["href"];
+
+export function isCurrentPage(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+}
+
+export const sidebarCookie = "nestegg-sidebar";
+
+export const sidebarPinned = (value: string | undefined) => value === "pinned";

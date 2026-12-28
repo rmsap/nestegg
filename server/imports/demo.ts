@@ -15,6 +15,15 @@ const MERCHANTS: [string, string][] = [
   ["Starlight Cinema", "entertainment"], ["Playbox Streaming", "entertainment"], ["Quarry Climbing Gym", "entertainment"], ["Velvet Vinyl Records", "entertainment"],
 ];
 
+// Fixed day of the month and amount, so that they read as recurring charges.
+const SUBSCRIPTIONS: { id: string; dom: number; name: string; category: string; cents: number }[] = [
+  { id: "gym", dom: 2, name: "Ironclad Fitness", category: "fitness", cents: 3900 },
+  { id: "stream-video", dom: 7, name: "Moonbeam TV", category: "entertainment", cents: 1599 },
+  { id: "stream-music", dom: 12, name: "Tidepool Music", category: "entertainment", cents: 1099 },
+  { id: "phone", dom: 18, name: "Signal Peak Mobile", category: "utilities", cents: 6500 },
+  { id: "insurance", dom: 22, name: "Harborline Insurance", category: "insurance", cents: 11850 },
+];
+
 function hash(...parts: (string | number)[]) {
   let h = 2166136261;
   for (const char of parts.join("|")) h = Math.imul(h ^ char.charCodeAt(0), 16777619);
@@ -50,7 +59,7 @@ function form(): ConnectStart {
 }
 
 function transactions(seed: string, start: string, end: string, now: Date) {
-  const out = { checking: [] as ProviderTransaction[], card: [] as ProviderTransaction[], loan: [] as ProviderTransaction[] };
+  const out = { checking: [] as ProviderTransaction[], savings: [] as ProviderTransaction[], card: [] as ProviderTransaction[], loan: [] as ProviderTransaction[] };
   const today = day(now);
   const prefix = seed.slice(0, 12) + ":";
   const todayMs = Date.parse(today + "T00:00:00Z");
@@ -71,6 +80,24 @@ function transactions(seed: string, start: string, end: string, now: Date) {
     if (dom === 5) {
       add(out.checking, "loanpay-out", "Auto loan payment", -32000, "transfer");
       add(out.loan, "loanpay-in", "Payment received", 32000, "transfer");
+    }
+    for (const item of SUBSCRIPTIONS) {
+      if (dom === item.dom) add(out.card, item.id, item.name, -item.cents, "expense", { counterparty: item.name, category: item.category });
+    }
+    if (date.slice(5) === "11-09") {
+      add(out.card, "membership", "Summit Club annual membership", -12900, "expense", { counterparty: "Summit Club", category: "shopping" });
+    }
+    if (dom === 3) {
+      add(out.checking, "mortgage", "Hearthstone Home Loan", -(120000 + (hash(seed, "mortgage") % 20) * 1000), "expense",
+        { counterparty: "Hearthstone Home Loan", category: "mortgage" });
+    }
+    if (dom === 16) {
+      const amount = 20000 + (hash(seed, "save") % 6) * 5000;
+      add(out.checking, "save-out", "Transfer to savings", -amount, "transfer");
+      add(out.savings, "save-in", "Transfer from checking", amount, "transfer");
+    }
+    if (dom === 27 && Number(date.slice(5, 7)) % 3 === 0) {
+      add(out.savings, "interest", "Interest paid", 1800 + (hash(seed, date, "interest") % 900), "income", { category: "interest" });
     }
     const count = hash(seed, date, "count") % 5;
     for (let i = 0; i < count; i++) {
@@ -114,7 +141,7 @@ export const demo: ProviderAdapter = {
       ({ externalId, name: label, kind, currency: "USD", balanceCents, institution: name, lastFour: four(externalId), transactions: list });
     return [
       account(id("checking"), "Everyday Checking", "bank", base("checking", 300000, 2000), rows.checking),
-      account(id("savings"), "Rainy Day Savings", "bank", base("savings", 1200000, 5000), []),
+      account(id("savings"), "Rainy Day Savings", "bank", base("savings", 1200000, 5000), rows.savings),
       account(id("card"), "Rewards Card", "credit_card", base("card", 40000, 1500), rows.card),
       account(id("loan"), "Auto Loan", "loan", base("loan", 1500000, 3000), rows.loan),
     ];

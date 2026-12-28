@@ -51,7 +51,7 @@ export async function ConnectStep({ userId, adapter, name, connectionId, back }:
     </div>;
   }
   return <div className="grid justify-items-start gap-3">
-    <p className="text-sm text-muted">This provider's sign-in is not available in this version</p>
+    <p className="text-sm text-muted">This provider&apos;s sign-in is not available in this version</p>
     {backLink}
   </div>;
 }

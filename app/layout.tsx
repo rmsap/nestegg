@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import type { CSSProperties } from "react";
 import { Navigation } from "../components/navigation";
+import { sidebarCookie, sidebarPinned } from "../lib/navigation";
 import { themeVariables } from "../lib/theme";
 import { database } from "../server/db/connection";
 import { currentUser } from "../server/session";
@@ -18,11 +20,12 @@ export default async function Layout({ children }: Readonly<{ children: React.Re
   const user = await currentUser();
   const { color, mode } = userAppearance(database(), user.id);
   const palette = themeVariables(color) as CSSProperties;
+  const pinned = sidebarPinned((await cookies()).get(sidebarCookie)?.value);
 
   return <html lang="en" data-color-mode={mode} style={palette}><body>
     <div className="grid min-h-dvh grid-cols-[auto_minmax(0,1fr)] compact:block">
-      <Navigation />
-      <main className="min-w-0 p-[clamp(18px,4vw,48px)]"><div className="mx-auto max-w-[1372px]">{children}</div></main>
+      <Navigation initialPinned={pinned} />
+      <main className="min-w-0 p-[clamp(14px,2.5vw,32px)]"><div className="mx-auto max-w-[1372px]">{children}</div></main>
     </div>
   </body></html>;
 }

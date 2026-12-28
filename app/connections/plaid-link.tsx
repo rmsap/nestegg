@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button } from "../../components/ui/button";
 import { finishWidget } from "./actions";
 
@@ -116,17 +116,26 @@ function Resume({ item }: { item: Item }) {
   return <div className="flex flex-wrap items-center gap-2"><LinkButton {...link} /></div>;
 }
 
+function storedItem() {
+  try {
+    const stored = sessionStorage.getItem(storageKey);
+    return stored ? JSON.parse(stored) as Item : null;
+  } catch {
+    return null;
+  }
+}
+
+const noSubscription = () => () => {};
+
 export function PlaidResume() {
-  const [item, setItem] = useState<Item | null | undefined>(undefined);
-  useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem(storageKey);
-      setItem(stored ? JSON.parse(stored) as Item : null);
-    } catch {
-      setItem(null);
-    }
-  }, []);
-  if (item === undefined) return <p className="text-sm text-muted">Loading…</p>;
+  // Session storage exists only in the browser, so wait until the page has hydrated.
+  const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
+  return hydrated ? <Stored /> : <p className="text-sm text-muted">Loading…</p>;
+}
+
+function Stored() {
+  // Read once: a finished sign-in clears storage while this is still on screen.
+  const [item] = useState(storedItem);
   if (item === null) return <p>This sign-in could not be resumed. <Link href="/connections">Start again.</Link></p>;
   return <Resume item={item} />;
 }

@@ -38,7 +38,7 @@ export function Select({ name, options, defaultValue, placeholder = "Choose an o
 
   // Fixed to the viewport so a scrolling ancestor, such as a modal, never clips or grows around the list.
   useLayoutEffect(() => {
-    if (!open) return setPlace(undefined);
+    if (!open) return;
     function position() {
       const box = trigger.current?.getBoundingClientRect();
       if (!box) return;

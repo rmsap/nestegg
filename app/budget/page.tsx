@@ -28,8 +28,8 @@ export default async function BudgetPage({ searchParams }: {
     <PageHeading title="Budget" period={{ month, path: "/budget" }} />
     {add !== "1" && typeof notice === "string" && <p className="mb-4 rounded-lg bg-accent px-2.5 py-1.5 text-sm" role="status">{notice}</p>}
     <MetricGrid>
-      <Metric label="Remaining" value={planned - spent} primary />
-      <Metric label="Expected income" value={expectedIncome} />
+      <Metric label="Remaining" value={planned - spent} />
+      <Metric label="Expected income" value={expectedIncome} href={`/transactions?month=${month}&category=Income`} />
       <Metric label="Planned savings" value={expectedIncome - planned} />
     </MetricGrid>
     {uncategorized !== 0 && <Panel className="mb-4" heading="Uncategorized" headingAside={<strong>{money(uncategorized)}</strong>}>

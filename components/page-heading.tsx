@@ -1,23 +1,21 @@
 import type { ReactNode } from "react";
-import { monthLabel } from "../lib/reporting";
-import { Button } from "./ui/button";
-import { Field } from "./ui/field";
+import { MonthNav } from "./month-nav";
+import { Tabs, type Tab } from "./ui/tabs";
 
-export function PageHeading({ title, period, action }: {
+export function PageHeading({ title, tabs, period, action }: {
   title: string;
-  action?: ReactNode;
+  tabs?: Tab[];
   period?: { month: string; path: string; filters?: Record<string, string> };
+  action?: ReactNode;
 }) {
-  return <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <div>{period && <p className="text-sm text-muted">{monthLabel(period.month)}</p>}<h1>{title}</h1></div>
-    {period && <form className="flex flex-wrap items-end gap-2.5" action={period.path} key={period.month}>
-      {Object.entries(period.filters ?? {}).map(([name, value]) =>
-        <input key={name} type="hidden" name={name} value={value} />)}
-      <Field label="Reporting month">
-        <input name="month" type="month" defaultValue={period.month} min="1000-01" max="9999-12" required />
-      </Field>
-      <Button type="submit">Go</Button>
-    </form>}
-    {action}
+  return <header className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
+      <h1>{title}</h1>
+      {tabs && <Tabs label={`${title} views`} items={tabs} />}
+    </div>
+    {(period || action) && <div className="flex flex-wrap items-center gap-3">
+      {period && <MonthNav {...period} />}
+      {action}
+    </div>}
   </header>;
 }

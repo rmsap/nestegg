@@ -2,10 +2,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Activity } from "../components/activity";
 import { Metric, MetricGrid } from "../components/metric";
+import { AreaChart } from "../components/charts/area-chart";
 import { PageHeading } from "../components/page-heading";
+import { ButtonLink } from "../components/ui/button";
+import { EmptyState } from "../components/ui/empty-state";
 import { Panel } from "../components/ui/panel";
 import { budgetTotals, categories, uncategorizedSpending } from "../server/budget/queries";
-import { reportingMonth } from "../lib/reporting";
+import { addMonths, daysInMonth, today } from "../lib/dates";
+import { currentMonth, monthLabel, reportingMonth } from "../lib/reporting";
+import { cumulativeSpending } from "../lib/spending";
 import { accounts, knownNetWorth } from "../server/accounts/queries";
 import { transactions } from "../server/transactions/queries";
 import { database } from "../server/db/connection";
@@ -37,7 +42,17 @@ export default async function OverviewPage({ searchParams }: {
   const user = await currentUser();
   const db = database();
   const { planned, spent } = budgetTotals(categories(db, user.id, month), uncategorizedSpending(db, user.id, month));
-  const recent = transactions(db, user.id, month).slice(0, 5);
+  const activity = transactions(db, user.id, month);
+  const recent = activity.slice(0, 5);
+  const previous = addMonths(month, -1);
+  const before = transactions(db, user.id, previous);
+  // The month in progress stops at today; a month still ahead has no days yet.
+  const elapsed = month < currentMonth() ? daysInMonth(month) : month === currentMonth() ? Number(today().slice(8)) : 0;
+  const current = cumulativeSpending(activity, elapsed);
+  const last = cumulativeSpending(before, daysInMonth(previous));
+  const days = Math.max(daysInMonth(month), daysInMonth(previous));
+  const dayValues = (values: number[]) => Array.from({ length: days }, (_, index) => values[index] ?? null);
+  const hasSpending = [...current, ...last].some((value) => value !== 0);
   const accountList = accounts(db, user.id);
   const hasBalances = accountList.some((account) => account.balance_cents !== null);
   const allBalances = accountList.every((account) => account.balance_cents !== null);
@@ -45,11 +60,18 @@ export default async function OverviewPage({ searchParams }: {
   return <>
     <PageHeading title="Overview" period={{ month, path: "/" }} />
     <MetricGrid>
-      <Metric label="Left to spend" value={planned - spent} primary />
-      <Metric label="Posted spending" value={spent} />
+      <Metric label="Left to spend" value={planned - spent} href={"/budget?month=" + month} />
+      <Metric label="Posted spending" value={spent} href={"/transactions?month=" + month} />
       {hasBalances && <Metric label={allBalances ? "Net worth" : "Net worth from known balances"}
-        value={knownNetWorth(accountList)} />}
+        value={knownNetWorth(accountList)} href="/accounts" />}
     </MetricGrid>
+    <Panel className="mb-4" heading="Spending" headingAside={<span className="text-sm text-muted">Posted, running total</span>}>
+      {hasSpending
+        ? <AreaChart label={`Spending by day, ${monthLabel(month)} against ${monthLabel(previous)}`} zero
+          labels={Array.from({ length: days }, (_, index) => `Day ${index + 1}`)}
+          series={[{ name: monthLabel(month), values: dayValues(current) }, { name: monthLabel(previous), values: dayValues(last) }]} />
+        : <EmptyState title="No spending to compare yet" action={<ButtonLink href="/connections" size="sm">Go to Connections</ButtonLink>} />}
+    </Panel>
     <Panel heading="Recent activity"
       headingAside={<Link href={"/transactions?month=" + month}>All transactions</Link>}>
       <Activity list={recent} />

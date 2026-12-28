@@ -325,6 +325,26 @@ test("a demo card payment appears on both sides with opposite signs as transfers
   assert.ok(sides[0].amount_cents < 0 && sides[1].amount_cents === -sides[0].amount_cents);
 });
 
+test("demo data carries recurring charges, both sides of savings transfers and quarterly interest", async (t) => {
+  const { db, rows } = setup(t);
+  const id = await demoConnection(db, "Alpha Bank");
+  await demoSync(db, id);
+  const named = (merchant) => rows("SELECT date, amount_cents, kind FROM transactions WHERE merchant = ? ORDER BY date", merchant);
+  for (const [merchant, day] of [["Ironclad Fitness", "02"], ["Moonbeam TV", "07"], ["Tidepool Music", "12"],
+    ["Signal Peak Mobile", "18"], ["Harborline Insurance", "22"], ["Hearthstone Home Loan", "03"]]) {
+    const list = named(merchant);
+    assert.ok(list.length >= 23, `${merchant} ${list.length}`);
+    assert.ok(list.every((row) => row.date.endsWith("-" + day) && row.amount_cents === list[0].amount_cents && row.amount_cents < 0));
+  }
+  assert.equal(named("Summit Club annual membership").length, 2);
+  const out = named("Transfer to savings"), into = named("Transfer from checking");
+  assert.deepEqual(out.map((row) => [row.date, -row.amount_cents, row.kind]), into.map((row) => [row.date, row.amount_cents, row.kind]));
+  assert.ok(out.length >= 23 && out.every((row) => row.kind === "transfer"));
+  const interest = named("Interest paid");
+  assert.ok(interest.length >= 7);
+  assert.ok(interest.every((row) => row.kind === "income" && ["03-27", "06-27", "09-27", "12-27"].includes(row.date.slice(5))));
+});
+
 test("a demo reauth scenario leaves the connection needing re-authorization", async (t) => {
   const { db, one } = setup(t);
   const id = await demoConnection(db, "Alpha Bank", "reauth");

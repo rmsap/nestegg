@@ -24,3 +24,31 @@ export function dateTime(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : formatter.format(date);
 }
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** The server's local date. NESTEGG_TODAY pins it for tests. */
+export function today(now = new Date()) {
+  const pinned = process.env.NESTEGG_TODAY;
+  if (pinned && /^\d{4}-\d{2}-\d{2}$/.test(pinned)) return pinned;
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export function addMonths(month: string, count: number) {
+  const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + count;
+  return `${String(Math.floor(index / 12)).padStart(4, "0")}-${pad((index % 12) + 1)}`;
+}
+
+export function daysInMonth(month: string) {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+}
+
+/** First and last date of a month, inclusive. */
+export function monthRange(month: string) {
+  return { start: `${month}-01`, end: `${month}-${pad(daysInMonth(month))}` };
+}
+
+/** Whole months from one month to another, negative when `to` is earlier. */
+export function monthsBetween(from: string, to: string) {
+  return (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+}
