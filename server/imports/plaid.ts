@@ -1,3 +1,4 @@
+import { plaidCategory } from "./plaid-categories.ts";
 import { ProviderError } from "./transaction-provider.ts";
 import type { ProviderAccount, ProviderAdapter, ProviderContext, ProviderTransaction } from "./transaction-provider.ts";
 
@@ -12,7 +13,7 @@ const AUTH = new Set([
   "INVALID_MFA", "ITEM_LOCKED", "PASSWORD_RESET_REQUIRED", "USER_SETUP_REQUIRED",
 ]);
 const KINDS: Record<string, ProviderAccount["kind"]> = { depository: "bank", credit: "credit_card", loan: "loan", investment: "investment", brokerage: "investment" };
-const TRANSFERS = new Set(["TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS"]);
+const LOW = new Set(["low", "unknown"]);
 
 const NOT_READY = "Plaid is still preparing this connection's transactions";
 
@@ -99,11 +100,15 @@ function entry(raw: unknown, kind: ProviderAccount["kind"]): ProviderTransaction
   const pendingId = text(row.pending_transaction_id);
   const counterparty = text(row.merchant_name);
   const category = detailed ?? primary;
-  const income = amountCents > 0 && (kind === "bank" || kind === "investment");
+  const confidence = text(object(row.personal_finance_category)?.confidence_level)?.toLowerCase();
+  const merchantId = text(row.merchant_entity_id), authorized = text(row.authorized_date);
   return {
     externalId, date, description: text(row.name) ?? counterparty ?? "Transaction", amountCents,
-    kind: primary && TRANSFERS.has(primary) ? "transfer" : primary === "INCOME" || income ? "income" : "expense",
+    ...plaidCategory(category, { accountKind: kind, amountCents }),
     pending: row.pending === true,
+    ...(confidence ? { confidence, lowConfidence: LOW.has(confidence) } : {}),
+    ...(merchantId ? { merchantId } : {}),
+    ...(authorized && /^\d{4}-\d{2}-\d{2}$/.test(authorized) ? { authorizedDate: authorized } : {}),
     ...(counterparty ? { counterparty } : {}),
     ...(category ? { category } : {}),
     ...(pendingId && pendingId !== externalId ? { replaces: pendingId } : {}),
@@ -167,7 +172,7 @@ export const plaid: ProviderAdapter = {
     for (let page = 0, total = 0; ; page++) {
       if (page >= MAX_PAGES) throw invalid("Plaid returned too many pages of transactions");
       const body = {
-        access_token: accessToken, start_date: window.start, end_date: window.end, options: { count: PAGE, offset: raw.length },
+        access_token: accessToken, start_date: window.start, end_date: window.end, options: { count: PAGE, offset: raw.length, personal_finance_category_version: "v2" },
       };
       const response = page === 0 ? await firstPage(ctx, body) : await call(ctx, "/transactions/get", body);
       const batch = response.transactions, listed = response.accounts;
@@ -189,6 +194,7 @@ export const plaid: ProviderAdapter = {
     }
     return [...accounts.values()];
   },
+  classifyStored: plaidCategory,
   async disconnect(ctx, credential) {
     await call(ctx, "/item/remove", { access_token: credentialOf(credential).accessToken });
   },

@@ -108,6 +108,7 @@ export async function deleteCategory(form: FormData) {
   const messages = {
     deleted: "Category deleted.",
     missing: "That category no longer exists.",
+    protected: "Default categories can be disabled, not deleted.",
     "replacement-required": "Choose another category for the existing transactions.",
   };
   revalidatePath("/transactions");

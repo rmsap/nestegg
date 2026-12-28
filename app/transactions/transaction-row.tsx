@@ -2,16 +2,15 @@
 
 import { ChevronRight, Target, TriangleExclamationPoint } from "lucide-react";
 import { useId, useRef, useState, useTransition } from "react";
-import { Chip } from "../../components/ui/chip";
 import { Button } from "../../components/ui/button";
 import { money, uncategorized } from "../../lib/finance";
+import type { CategoryChoice } from "../../lib/category-choices";
 import type { GoalChoice } from "../../server/goals/goals";
 import type { Transaction } from "../../server/transactions/queries";
 import { saveTransactionReview } from "./actions";
 import { CategoryChip } from "./category-chip";
+import { CategoryOptions } from "./category-options";
 import { GoalSpendPicker } from "./goal-spend-picker";
-
-export type CategoryChoice = { id: number; name: string; color: string; label?: string };
 
 const expansionCard = "col-start-2 col-end-[-1] mt-1 rounded-lg border border-line bg-inset p-2.5 compact:row-start-3";
 
@@ -31,8 +30,7 @@ export function TransactionRow({ transaction, categoryChoices, goalChoices, hasL
   const trigger = useRef<HTMLButtonElement>(null);
   const goalTrigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const { id, merchant, account, date, category, category_id, kind, pending, reviewed, memo } = transaction;
-  const canEditCategory = categoryChoices !== undefined && kind === "expense";
+  const { id, merchant, account, date, category, category_id, pending, reviewed, memo } = transaction;
   const disclosure = memo ? "memo" : categoryChoices && !pending && !reviewed ? "review" : null;
   const open = disclosure !== null && expansion === disclosure;
   const isMemo = disclosure === "memo";
@@ -86,9 +84,9 @@ export function TransactionRow({ transaction, categoryChoices, goalChoices, hasL
       {dateFormat.format(new Date(date))} · {account}{pending ? " · Pending" : ""}
     </span>
     <div className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 compact:row-start-2 ${amountColumn}`}>
-      {canEditCategory
-        ? <CategoryChip transactionId={id} merchant={merchant} categoryId={category_id} choices={categoryChoices} />
-        : categoryChoices ? <Chip>{category}</Chip> : <span>{category}</span>}
+      {categoryChoices
+        ? <CategoryChip transactionId={id} merchant={merchant} categoryId={category_id} emptyLabel={category} choices={categoryChoices} />
+        : <span>{category}</span>}
       {showGoal && <button type="button" ref={goalTrigger} aria-expanded={goalOpen}
         aria-controls={goalOpen ? panelId : undefined}
         aria-label={transaction.goal_name ? `Goal funds for ${merchant}` : `Use goal funds for ${merchant}`}
@@ -110,17 +108,15 @@ export function TransactionRow({ transaction, categoryChoices, goalChoices, hasL
       save(new FormData(event.currentTarget));
     }}>
       <input type="hidden" name="transaction" value={id} />
-      {canEditCategory
-        ? <select name="category" aria-label="Category" className="max-w-[min(220px,100%)] flex-[1_1_140px]"
-            defaultValue={String(category_id ?? "")} disabled={saving}>
-          <option value="">{uncategorized}</option>
-          {categoryChoices.map(({ id, name, label }) => <option key={id} value={id}>{label ?? name}</option>)}
-        </select>
-        : <Chip>{category}</Chip>}
+      {categoryChoices && <select name="category" aria-label="Category" className="max-w-[min(220px,100%)] flex-[1_1_140px]"
+        defaultValue={String(category_id ?? "")} disabled={saving}>
+        <option value="">{uncategorized}</option>
+        <CategoryOptions choices={categoryChoices.filter((choice) => !choice.disabled || choice.id === category_id)} value={(choice) => choice.id} />
+      </select>}
       <input type="text" name="memo" className="flex-[3_1_160px]" aria-label="Memo (optional)" placeholder="Memo (optional)"
         maxLength={500} disabled={saving} />
       <Button type="submit" variant="primary" className="ms-auto" disabled={saving}>
-        {saving ? "Saving…" : canEditCategory ? "Categorize" : "Mark reviewed"}
+        {saving ? "Saving…" : "Categorize"}
       </Button>
       {error && <small className="basis-full text-danger" role="alert">{error}</small>}
     </form>}

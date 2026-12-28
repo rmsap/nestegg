@@ -1,20 +1,39 @@
 import type { DatabaseSync } from "node:sqlite";
-import { categoryBudgets } from "../../lib/categories.ts";
+import { categoryBudgets, categoryHierarchy } from "../../lib/categories.ts";
 
-export type Category = { id: number; name: string; color: string; parent_id: number | null; limit_cents: number | null; spent: number; activity: number };
+export type Category = {
+  id: number; name: string; color: string; parent_id: number | null; limit_cents: number | null; spent: number; activity: number;
+  system_key: string | null; disabled: number; exclude_from_budget: number;
+};
 
+/** The month's expense categories that belong in the budget, with posted spending. */
 export function categories(db: DatabaseSync, userId: number, month: string) {
-  return db.prepare(`
-    SELECT c.id, c.name, c.color, c.parent_id, l.limit_cents,
-      COALESCE(SUM(CASE WHEN t.pending = 0 THEN -t.amount_cents END), 0) AS spent,
-      (SELECT COUNT(*) FROM transactions WHERE category_id = c.id AND account_id IN (SELECT id FROM accounts WHERE user_id = c.user_id)) AS activity
+  const rows = db.prepare(`
+    SELECT c.id, c.name, c.color, c.parent_id, c.system_key, c.disabled, c.exclude_from_budget, l.limit_cents,
+      COALESCE(s.spent, 0) AS spent,
+      -- References that a deletion has to move, including rows the ledger leaves out.
+      (SELECT COUNT(*) FROM transactions WHERE category_id = c.id AND account_id IN (SELECT id FROM accounts WHERE user_id = c.user_id))
+        + (SELECT COUNT(*) FROM merchants WHERE default_category_id = c.id AND user_id = c.user_id) AS activity
     FROM categories c
-    LEFT JOIN budget_limits l ON l.category_id = c.id AND l.user_id = c.user_id AND l.month = ?
-    LEFT JOIN transactions t ON t.category_id = c.id AND t.kind = 'expense' AND t.removed_at IS NULL AND t.date BETWEEN ? AND ?
-      AND t.account_id IN (SELECT id FROM accounts WHERE user_id = c.user_id)
-    WHERE c.user_id = ?
-    GROUP BY c.id ORDER BY c.id
-  `).all(month, month + "-01", month + "-31", userId).map((row) => ({ ...row })) as Category[];
+    LEFT JOIN budget_limits l ON l.category_id = c.id AND l.user_id = c.user_id AND l.month = $month
+    LEFT JOIN (
+      SELECT category_id, SUM(-amount_cents) AS spent FROM ledger
+      WHERE user_id = $user AND type = 'expense' AND pending = 0 AND hidden = 0 AND date BETWEEN $start AND $end
+      GROUP BY category_id
+    ) s ON s.category_id = c.id
+    WHERE c.user_id = $user AND c.type = 'expense'
+    ORDER BY c.position, c.id
+  `).all({ $user: userId, $month: month, $start: month + "-01", $end: month + "-31" }).map((row) => ({ ...row })) as Category[];
+  const hierarchy = categoryHierarchy(rows);
+  const excluded = new Set(rows.filter((row) => row.exclude_from_budget).map((row) => row.id));
+  const kept = new Set<number>();
+  // Deepest first, so a disabled group stays while anything under it still shows.
+  for (const { category, ancestors } of [...hierarchy].reverse()) {
+    if (excluded.has(category.id) || ancestors.some((id) => excluded.has(id))) continue;
+    if (!category.disabled || category.spent !== 0 || category.limit_cents !== null ||
+      rows.some((child) => child.parent_id === category.id && kept.has(child.id))) kept.add(category.id);
+  }
+  return rows.filter((row) => kept.has(row.id));
 }
 
 export function budgetIncome(db: DatabaseSync, userId: number, month: string) {
@@ -22,14 +41,17 @@ export function budgetIncome(db: DatabaseSync, userId: number, month: string) {
     .get(userId, month)?.expected_income_cents ?? 0);
 }
 
-export function uncategorizedSpending(db: DatabaseSync, userId: number, month: string) {
+function spending(db: DatabaseSync, userId: number, month: string, filter: string) {
   return Number(db.prepare(`
-    SELECT COALESCE(SUM(-t.amount_cents), 0) AS spent
-    FROM transactions t JOIN accounts a ON a.id = t.account_id
-    WHERE a.user_id = ? AND t.kind = 'expense' AND t.category_id IS NULL AND t.pending = 0 AND t.removed_at IS NULL
-      AND t.date BETWEEN ? AND ?
+    SELECT COALESCE(SUM(-amount_cents), 0) AS spent FROM ledger
+    WHERE user_id = ? AND type = 'expense' AND pending = 0 AND hidden = 0 AND date BETWEEN ? AND ? ${filter}
   `).get(userId, month + "-01", month + "-31")?.spent ?? 0);
 }
+
+/** All posted spending of the month, whether or not its category is budgeted. */
+export const postedSpending = (db: DatabaseSync, userId: number, month: string) => spending(db, userId, month, "");
+
+export const uncategorizedSpending = (db: DatabaseSync, userId: number, month: string) => spending(db, userId, month, "AND category_id IS NULL");
 
 export function budgetTotals(list: Category[], uncategorized: number) {
   const budgets = categoryBudgets(list);

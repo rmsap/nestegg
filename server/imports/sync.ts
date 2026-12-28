@@ -1,10 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import { recordEvent } from "../events.ts";
+import { ensureCategories } from "../categories/defaults.ts";
+import { classifyTransaction } from "../classification/classify.ts";
 import { allocateGoalFunds } from "../goals/goals.ts";
+import { cleanMerchant } from "../merchants/clean.ts";
+import { resolveMerchant } from "../merchants/resolve.ts";
 import { decrypt } from "../secrets.ts";
 import { providerSettings } from "./provider-settings.ts";
 import { ProviderError } from "./transaction-provider.ts";
-import type { ProviderAccount, ProviderAdapter, ProviderContext } from "./transaction-provider.ts";
+import type { ProviderAccount, ProviderAdapter, ProviderContext, ProviderTransaction } from "./transaction-provider.ts";
 
 type Options = { trigger?: "schedule" | "manual"; jobRunId?: number; now?: Date; request?: typeof fetch };
 type Window = { start: string; end: string };
@@ -72,13 +76,31 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
         balance_as_of = COALESCE(excluded.balance_as_of, accounts.balance_as_of)
       RETURNING id
     `);
-    const find = db.prepare("SELECT id, date, merchant, amount_cents, kind, pending, removed_at, counterparty, provider_category FROM transactions WHERE account_id = ? AND external_id = ?");
+    const find = db.prepare(`SELECT id, date, amount_cents, kind, pending, removed_at, original_description, merchant_id,
+      counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date FROM transactions WHERE account_id = ? AND external_id = ?`);
     const insert = db.prepare(`
-      INSERT INTO transactions (date, merchant, account_id, amount_cents, kind, pending, external_id, first_seen_sync_run_id, counterparty, provider_category)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO transactions (date, merchant, original_description, account_id, amount_cents, kind, pending, external_id, first_seen_sync_run_id,
+        counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
     `);
-    const update = db.prepare("UPDATE transactions SET date = ?, merchant = ?, amount_cents = ?, kind = ?, pending = ?, counterparty = ?, provider_category = ?, removed_at = NULL WHERE id = ?");
-    const rename = db.prepare("UPDATE transactions SET external_id = ?, date = ?, merchant = ?, amount_cents = ?, kind = ?, pending = ?, counterparty = ?, provider_category = ?, removed_at = NULL WHERE id = ?");
+    const update = db.prepare(`UPDATE transactions SET external_id = ?, date = ?, merchant = ?, original_description = ?, amount_cents = ?, kind = ?, pending = ?,
+      counterparty = ?, provider_category = ?, provider_confidence = ?, provider_merchant_id = ?, authorized_date = ?, removed_at = NULL WHERE id = ?`);
+    const setMerchant = db.prepare("UPDATE transactions SET merchant_id = ? WHERE id = ?");
+    const write = (id: number, entry: ProviderTransaction, previous?: Record<string, unknown>) => {
+      const counterparty = entry.counterparty ?? null, merchantId = entry.merchantId ?? null;
+      // A row keeps its merchant until the provider names a different one.
+      if (!previous || previous.merchant_id === null || previous.original_description !== entry.description ||
+        previous.counterparty !== counterparty || previous.provider_merchant_id !== merchantId) {
+        setMerchant.run(resolveMerchant(db, userId, { description: entry.description, counterparty, providerMerchantId: merchantId }), id);
+      }
+      classifyTransaction(db, userId, id, entry);
+    };
+    const save = (id: number, entry: ProviderTransaction, previous: Record<string, unknown>) => {
+      update.run(entry.externalId, entry.date, cleanMerchant(entry.description), entry.description, entry.amountCents, entry.kind, Number(entry.pending),
+        entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null, entry.authorizedDate ?? null, id);
+      write(id, entry, previous);
+    };
+    ensureCategories(db, userId);
     const vanished = db.prepare(`
       SELECT id, external_id FROM transactions
       WHERE account_id = ? AND pending = 1 AND external_id IS NOT NULL AND removed_at IS NULL AND date BETWEEN ? AND ?
@@ -112,12 +134,11 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
         }
         seen.add(entry.externalId);
         const pending = Number(entry.pending);
-        const counterparty = entry.counterparty ?? null, category = entry.category ?? null;
         const existing = find.get(accountId, entry.externalId);
         const old = entry.replaces && entry.replaces !== entry.externalId ? find.get(accountId, entry.replaces) : undefined;
         if (entry.replaces) seen.add(entry.replaces);
         if (!existing && old) {
-          rename.run(entry.externalId, entry.date, entry.description, entry.amountCents, entry.kind, pending, counterparty, category, old.id);
+          save(Number(old.id), entry, old);
           updated++;
           continue;
         }
@@ -126,14 +147,19 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
           removed++;
         }
         if (!existing) {
-          insert.run(entry.date, entry.description, accountId, entry.amountCents, entry.kind, pending, entry.externalId, syncRunId, counterparty, category);
+          const id = Number(insert.get(entry.date, cleanMerchant(entry.description), entry.description, accountId, entry.amountCents, entry.kind, pending,
+            entry.externalId, syncRunId, entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null,
+            entry.authorizedDate ?? null)?.id);
+          write(id, entry);
           added++;
         } else if (existing.pending === 1 || pending === 0) {
-          const changed = existing.date !== entry.date || existing.merchant !== entry.description ||
+          const changed = existing.date !== entry.date || existing.original_description !== entry.description ||
             existing.amount_cents !== entry.amountCents || existing.kind !== entry.kind || existing.pending !== pending ||
-            existing.counterparty !== counterparty || existing.provider_category !== category;
+            existing.counterparty !== (entry.counterparty ?? null) || existing.provider_category !== (entry.category ?? null) ||
+            existing.provider_confidence !== (entry.confidence ?? null) || existing.provider_merchant_id !== (entry.merchantId ?? null) ||
+            existing.authorized_date !== (entry.authorizedDate ?? null);
           if (changed || existing.removed_at !== null) {
-            update.run(entry.date, entry.description, entry.amountCents, entry.kind, pending, counterparty, category, existing.id);
+            save(Number(existing.id), entry, existing);
             updated++;
           }
         }

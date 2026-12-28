@@ -44,7 +44,8 @@ function ledger(t) {
 test("monthly budget totals count posted expenses and refunds, excluding income, transfers, holds and removed rows", (t) => {
   const { db, food } = ledger(t);
   const list = categories(db, 1, month);
-  assert.deepEqual(list[0], { id: food, name: "Food", color: "#123456", parent_id: null, limit_cents: 5000, spent: 1700, activity: 5 });
+  assert.deepEqual(list[0], { id: food, name: "Food", color: "#123456", parent_id: null, limit_cents: 5000, spent: 1700, activity: 5,
+    system_key: null, disabled: 0, exclude_from_budget: 0 });
   assert.equal(budgetIncome(db, 1, month), 10000);
   assert.equal(budgetIncome(db, 1, "2026-10"), 0);
   assert.equal(uncategorizedSpending(db, 1, month), 400);
@@ -97,7 +98,8 @@ test("review marks a transaction reviewed, preserves omitted fields and clears e
   assert.equal(saveReview(db, 1, 1, { categoryId: null, memo: null }), true);
   assert.equal(first().memo, null);
   assert.equal(first().category, "Uncategorized");
-  assert.equal(saveReview(db, 1, 6, { categoryId: shopping }), false);
+  // Income and transfers can be categorized too.
+  assert.equal(saveReview(db, 1, 6, { categoryId: shopping }), true);
   assert.equal(saveReview(db, 1, 6, { memo: "Payday" }), true);
 });
 

@@ -8,11 +8,10 @@ export function spendFromGoal(db: DatabaseSync, userId: number, goalId: number, 
     const transaction = db.prepare(`
       SELECT t.account_id, t.amount_cents, a.kind AS account_kind,
         a.balance_cents IS NOT NULL AND COALESCE(a.balance_as_of, '') >= COALESCE(r.started_at, '') AS balance_current
-      FROM transactions t JOIN accounts a ON a.id = t.account_id
+      FROM ledger l JOIN transactions t ON t.id = l.id JOIN accounts a ON a.id = l.account_id
       JOIN accounts funding ON funding.id = ? AND funding.user_id = a.user_id AND funding.currency = a.currency
       LEFT JOIN sync_runs r ON r.id = t.first_seen_sync_run_id
-      WHERE t.id = ? AND a.user_id = ? AND t.kind = 'expense' AND t.amount_cents < 0
-        AND t.pending = 0 AND t.removed_at IS NULL
+      WHERE l.id = ? AND l.user_id = ? AND l.type = 'expense' AND l.amount_cents < 0 AND l.pending = 0
     `).get(goal.account_id, transactionId, userId);
     const cardPurchase = transaction?.account_kind === "credit_card";
     if (!transaction || (!cardPurchase && transaction.account_id !== goal.account_id)) {

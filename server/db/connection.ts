@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import "server-only";
+import { backfillClassification } from "../classification/backfill";
 import { initialize } from "./migrations";
 
 export const dataDirectory = process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data");
@@ -13,6 +14,7 @@ export function database() {
     const db = new DatabaseSync(join(dataDirectory, "nestegg.sqlite"));
     try {
       initialize(db);
+      backfillClassification(db);
       connection = db;
     } catch (error) {
       db.close();

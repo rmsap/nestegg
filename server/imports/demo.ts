@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ProviderError } from "./transaction-provider.ts";
-import type { ConnectStart, ProviderAccount, ProviderAdapter, ProviderTransaction } from "./transaction-provider.ts";
+import type { ConnectStart, ProviderAccount, ProviderAdapter, ProviderTransaction, StoredRow } from "./transaction-provider.ts";
 
 const SCENARIOS = ["healthy", "reauth", "outage"];
 const DAY = 86_400_000;
@@ -10,8 +10,8 @@ const MERCHANTS: [string, string][] = [
   ["Copper Kettle Cafe", "dining"], ["Basil & Brine", "dining"], ["Noodle Lantern", "dining"], ["Union Street Pizza", "dining"],
   ["Ridgeline Fuel", "fuel"], ["Pumpkin Road Gas", "fuel"], ["Northstar Petrol", "fuel"],
   ["Birchwood Goods", "shopping"], ["Lumen Home Supply", "shopping"], ["Paperkite Books", "shopping"], ["Tandem Outfitters", "shopping"],
-  ["Metro Transit Pass", "transport"], ["Swift Cab", "transport"], ["Parkwell Garage", "transport"],
-  ["Brightwater Utilities", "utilities"], ["Skyline Internet", "utilities"], ["Evergreen Power", "utilities"],
+  ["Metro Transit Pass", "transport"], ["Swift Cab", "taxi"], ["Parkwell Garage", "parking"],
+  ["Brightwater Utilities", "water"], ["Skyline Internet", "internet"], ["Evergreen Power", "utilities"],
   ["Starlight Cinema", "entertainment"], ["Playbox Streaming", "entertainment"], ["Quarry Climbing Gym", "entertainment"], ["Velvet Vinyl Records", "entertainment"],
 ];
 
@@ -20,9 +20,26 @@ const SUBSCRIPTIONS: { id: string; dom: number; name: string; category: string; 
   { id: "gym", dom: 2, name: "Ironclad Fitness", category: "fitness", cents: 3900 },
   { id: "stream-video", dom: 7, name: "Moonbeam TV", category: "entertainment", cents: 1599 },
   { id: "stream-music", dom: 12, name: "Tidepool Music", category: "entertainment", cents: 1099 },
-  { id: "phone", dom: 18, name: "Signal Peak Mobile", category: "utilities", cents: 6500 },
+  { id: "phone", dom: 18, name: "Signal Peak Mobile", category: "phone", cents: 6500 },
   { id: "insurance", dom: 22, name: "Harborline Insurance", category: "insurance", cents: 11850 },
 ];
+
+// The demo's own category words, as default category system keys.
+const KEYS: Record<string, string> = {
+  groceries: "groceries", dining: "restaurants", fuel: "fuel", shopping: "general_shopping", transport: "public_transit", taxi: "taxi",
+  parking: "parking_tolls", water: "water", internet: "internet_cable", utilities: "gas_electric", phone: "phone", entertainment: "entertainment",
+  fitness: "fitness", insurance: "insurance", mortgage: "mortgage", rent: "rent", paycheck: "paychecks", interest: "interest",
+  "card payment": "credit_card_payment", "loan payment": "auto_payment", transfer: "transfer",
+};
+
+function classified(category: string, { accountKind, amountCents }: StoredRow) {
+  // The loan account's side of a payment is a transfer; the spending is on the paying account.
+  const categoryKey = category === "loan payment" && accountKind === "loan" && amountCents > 0 ? "transfer" : KEYS[category];
+  if (!categoryKey) return undefined;
+  const kind: ProviderTransaction["kind"] = categoryKey === "transfer" || categoryKey === "credit_card_payment" ? "transfer"
+    : categoryKey === "paychecks" || categoryKey === "interest" ? "income" : "expense";
+  return { kind, categoryKey };
+}
 
 function hash(...parts: (string | number)[]) {
   let h = 2166136261;
@@ -70,16 +87,16 @@ function transactions(seed: string, start: string, end: string, now: Date) {
     const pending = (todayMs - ms) / DAY < 2;
     const add = (to: ProviderTransaction[], id: string, description: string, amountCents: number, kind: ProviderTransaction["kind"], extra: Partial<ProviderTransaction> = {}) =>
       to.push({ externalId: `${prefix}${id}:${date}`, date, description, amountCents, kind, pending, ...extra });
-    if (dom === 15 || dom === 28) add(out.checking, "pay" + dom, "Acme Corp Payroll", 245000 + (hash(seed, "pay") % 50) * 100, "income");
-    if (dom === 1) add(out.checking, "rent", "Maple Court Rent", -(150000 + (hash(seed, "rent") % 10) * 5000), "expense");
+    if (dom === 15 || dom === 28) add(out.checking, "pay" + dom, "Acme Corp Payroll", 245000 + (hash(seed, "pay") % 50) * 100, "income", { category: "paycheck" });
+    if (dom === 1) add(out.checking, "rent", "Maple Court Rent", -(150000 + (hash(seed, "rent") % 10) * 5000), "expense", { category: "rent" });
     if (dom === 10) {
       const amount = 40000 + (hash(seed, date, "card") % 30) * 1000;
-      add(out.checking, "cardpay-out", "Card payment", -amount, "transfer");
-      add(out.card, "cardpay-in", "Payment received", amount, "transfer");
+      add(out.checking, "cardpay-out", "Card payment", -amount, "transfer", { category: "card payment" });
+      add(out.card, "cardpay-in", "Payment received", amount, "transfer", { category: "card payment" });
     }
     if (dom === 5) {
-      add(out.checking, "loanpay-out", "Auto loan payment", -32000, "transfer");
-      add(out.loan, "loanpay-in", "Payment received", 32000, "transfer");
+      add(out.checking, "loanpay-out", "Auto loan payment", -32000, "expense", { category: "loan payment" });
+      add(out.loan, "loanpay-in", "Payment received", 32000, "transfer", { category: "loan payment" });
     }
     for (const item of SUBSCRIPTIONS) {
       if (dom === item.dom) add(out.card, item.id, item.name, -item.cents, "expense", { counterparty: item.name, category: item.category });
@@ -93,8 +110,8 @@ function transactions(seed: string, start: string, end: string, now: Date) {
     }
     if (dom === 16) {
       const amount = 20000 + (hash(seed, "save") % 6) * 5000;
-      add(out.checking, "save-out", "Transfer to savings", -amount, "transfer");
-      add(out.savings, "save-in", "Transfer from checking", amount, "transfer");
+      add(out.checking, "save-out", "Transfer to savings", -amount, "transfer", { category: "transfer" });
+      add(out.savings, "save-in", "Transfer from checking", amount, "transfer", { category: "transfer" });
     }
     if (dom === 27 && Number(date.slice(5, 7)) % 3 === 0) {
       add(out.savings, "interest", "Interest paid", 1800 + (hash(seed, date, "interest") % 900), "income", { category: "interest" });
@@ -112,12 +129,19 @@ function transactions(seed: string, start: string, end: string, now: Date) {
   if (start <= today && today <= end) {
     out.card.push({ externalId: `${prefix}hold:${today}`, date: today, description: "Pending hold", amountCents: -5000, kind: "expense", pending: true });
   }
+  const kinds = { checking: "bank", savings: "bank", card: "credit_card", loan: "loan" } as const;
+  for (const name of ["checking", "savings", "card", "loan"] as const) {
+    for (const row of out[name]) {
+      if (row.category) row.categoryKey = classified(row.category, { accountKind: kinds[name], amountCents: row.amountCents })?.categoryKey;
+    }
+  }
   return out;
 }
 
 export const demo: ProviderAdapter = {
   key: "demo",
   settings: [],
+  classifyStored: classified,
   async beginConnect() {
     return form();
   },

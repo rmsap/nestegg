@@ -246,13 +246,13 @@ test("the engine stores counterparty and category, refreshes them and leaves use
   const first = await sync();
   assert.equal(first.added, 1);
   assert.deepEqual(one("SELECT counterparty, provider_category FROM transactions"), { counterparty: "Amazon", provider_category: "shopping" });
-  db.exec("INSERT INTO categories (id, user_id, name) VALUES (1, 1, 'Shopping')");
-  db.exec("UPDATE transactions SET category_id = 1, reviewed = 1, memo = 'mine'");
+  db.exec("INSERT INTO categories (id, user_id, name) VALUES (1000, 1, 'Mine')");
+  db.exec("UPDATE transactions SET category_id = 1000, category_source = 'user', reviewed = 1, memo = 'mine'");
   adapter.accounts = [account([txn({ counterparty: "Amazon Marketplace", category: "retail" })])];
   const second = await sync(later(1));
   assert.deepEqual([second.added, second.updated], [0, 1]);
   assert.deepEqual(one("SELECT counterparty, provider_category, category_id, reviewed, memo FROM transactions"),
-    { counterparty: "Amazon Marketplace", provider_category: "retail", category_id: 1, reviewed: 1, memo: "mine" });
+    { counterparty: "Amazon Marketplace", provider_category: "retail", category_id: 1000, reviewed: 1, memo: "mine" });
   const third = await sync(later(2));
   assert.equal(third.updated, 0);
 });
