@@ -824,6 +824,28 @@ export const migrations = [
       ) STRICT;
     `,
   },
+  {
+    version: 20,
+    // A null bucket takes its default from the category's group. A null amount in budget_defaults means "no limit from that month on".
+    sql: `
+      ALTER TABLE users ADD COLUMN budget_mode TEXT NOT NULL DEFAULT 'category' CHECK (budget_mode IN ('category', 'flex'));
+      ALTER TABLE categories ADD COLUMN budget_bucket TEXT CHECK (budget_bucket IN ('fixed', 'flexible', 'non_monthly'));
+      ALTER TABLE categories ADD COLUMN rollover_start TEXT CHECK (rollover_start GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]');
+      ALTER TABLE categories ADD COLUMN rollover INTEGER NOT NULL DEFAULT 0 CHECK (rollover IN (0,1) AND (rollover = 0 OR rollover_start IS NOT NULL));
+      ALTER TABLE categories ADD COLUMN rollover_opening_cents INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE categories ADD COLUMN target_cents INTEGER CHECK (target_cents > 0);
+      ALTER TABLE categories ADD COLUMN target_months INTEGER CHECK (target_months BETWEEN 1 AND 120);
+      ALTER TABLE budget_months ADD COLUMN flex_cents INTEGER CHECK (flex_cents >= 0);
+      CREATE TABLE budget_defaults (
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+        from_month TEXT NOT NULL,
+        limit_cents INTEGER CHECK (limit_cents >= 0),
+        PRIMARY KEY (user_id, category_id, from_month)
+      ) STRICT;
+      CREATE INDEX budget_default_category ON budget_defaults(category_id);
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

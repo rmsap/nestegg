@@ -6,8 +6,9 @@ import { history, netWorthSign, total } from "../accounts/history.ts";
 import { createAccount, deleteAccount, deleteValue, moveAccount, secureLoan, setClosed, setValue, updateAccount } from "../accounts/mutations.ts";
 import { accountContents, accounts, findAccount, valueHistory } from "../accounts/queries.ts";
 import { createSession, findSession, revokeSession, sessionList } from "../auth/sessions.ts";
-import { budgetIncome, categories, uncategorizedSpending } from "../budget/queries.ts";
+import { budgetIncome, categories, loadBudget, uncategorizedSpending } from "../budget/queries.ts";
 import { insertCategory, removeCategory, updateCategories } from "../budget/mutations.ts";
+import { applyForward, clearMonth, moveMoney, repeating, saveCategorySettings, setFlex, setLimit, setMode, setRollover, startMonth } from "../budget/plan.ts";
 import {
   beginConnection, completeConnection, createConnection, deleteConnection, disconnectAndDelete, replaceCredential, setConnectionEnabled,
 } from "../connections/mutations.ts";
@@ -119,6 +120,7 @@ function owned(db, user) {
     categories: rows(db, "SELECT * FROM categories WHERE user_id = ? ORDER BY id", user),
     months: rows(db, "SELECT * FROM budget_months WHERE user_id = ? ORDER BY month", user),
     limits: rows(db, "SELECT * FROM budget_limits WHERE user_id = ? ORDER BY month, category_id", user),
+    defaults: rows(db, "SELECT * FROM budget_defaults WHERE user_id = ? ORDER BY category_id, from_month", user),
     events: rows(db, "SELECT * FROM events WHERE user_id = ? ORDER BY id", user),
     providers: rows(db, "SELECT * FROM user_providers WHERE user_id = ? ORDER BY provider", user),
     matchers: rows(db, "SELECT * FROM notification_matchers WHERE user_id = ? ORDER BY id", user),
@@ -557,4 +559,36 @@ test("one user's report figures and saved reports are closed to another", (t) =>
   createReport(db, second, "Mine", "tab=income");
   deleteUser(db, first);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM saved_reports"), 1);
+});
+
+test("budget reads and writes stay with their user", (t) => {
+  const { db, a, b } = world(t);
+  applyForward(db, b.user, b.category, MONTH, 5000);
+  setLimit(db, b.user, b.category, "2026-10", 100);
+  const before = owned(db, b.user);
+
+  const mine = loadBudget(db, a.user);
+  assert.deepEqual(mine.categories.map((item) => item.id), [a.category]);
+  assert.deepEqual([...mine.limits.values()].flatMap((month) => [...month.keys()]), [a.category]);
+  assert.deepEqual(mine.months.get(MONTH), { income: a.income, flex: null });
+  assert.equal(mine.actuals.get(MONTH).categories.has(b.category), false);
+  assert.equal(repeating(db, a.user, MONTH).size, 0);
+  assert.deepEqual(loadBudget(db, GONE).categories, []);
+
+  const settings = { bucket: "fixed", rollover: true, start: MONTH, opening: 1, target: null, targetMonths: null };
+  for (const id of [b.category, GONE]) {
+    assert.match(message(() => setLimit(db, a.user, id, MONTH, 1)), /no longer available/);
+    assert.match(message(() => applyForward(db, a.user, id, MONTH, 1)), /no longer available/);
+    assert.match(message(() => saveCategorySettings(db, a.user, id, settings)), /no longer available/);
+    assert.match(message(() => setRollover(db, a.user, id, true, MONTH)), /no longer available/);
+    assert.match(message(() => moveMoney(db, a.user, MONTH, a.category, id, 1)), /no longer available/);
+    assert.match(message(() => moveMoney(db, a.user, MONTH, id, a.category, 1)), /no longer available/);
+  }
+  setFlex(db, a.user, MONTH, 4200);
+  setMode(db, a.user, "flex");
+  clearMonth(db, a.user, "2026-10");
+  clearMonth(db, a.user, MONTH);
+  startMonth(db, a.user, "2026-12", "average", "2026-12-15");
+  assert.equal(owned(db, b.user), before);
+  assert.equal(loadBudget(db, b.user).mode, "category");
 });

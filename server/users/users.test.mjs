@@ -84,7 +84,7 @@ test("migration 11 moves a populated version 10 database to per-user ownership w
 
   const [user] = rows(db, "SELECT id, username, password_hash, session_version, currency, primary_color FROM users");
   assert.deepEqual(rows(db, "PRAGMA table_info(users)").map((column) => column.name),
-    ["id", "username", "password_hash", "session_version", "currency", "primary_color", "color_mode", "created_at", "review_mode", "count_pending"]);
+    ["id", "username", "password_hash", "session_version", "currency", "primary_color", "color_mode", "created_at", "review_mode", "count_pending", "budget_mode"]);
   assert.deepEqual(user, { id: 1, username: null, password_hash: "old-hash", session_version: 4, currency: "EUR", primary_color: "#112233" });
   assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
   assert.deepEqual(rows(db, "PRAGMA table_info(providers)").map((column) => column.name),

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { tracked } from "../transactions/changes.ts";
+import { ensureMonth } from "./plan.ts";
 
 export class CategoryHierarchyError extends Error {}
 
@@ -29,10 +30,10 @@ export function updateCategory(db: DatabaseSync, userId: number, categoryId: num
         db.prepare("UPDATE categories SET parent_id = ? WHERE id = ? AND user_id = ?").run(change.value, categoryId, userId);
         break;
       case "limit":
-        if (!db.prepare("SELECT 1 FROM categories WHERE id = ? AND user_id = ? AND type = 'expense'").get(categoryId, userId)) {
-          throw new CategoryHierarchyError("Only expense categories have budgets.");
+        if (!db.prepare("SELECT 1 FROM categories WHERE id = ? AND user_id = ? AND type IN ('income', 'expense')").get(categoryId, userId)) {
+          throw new CategoryHierarchyError("Transfers have no budget.");
         }
-        db.prepare("INSERT INTO budget_months (user_id, month) VALUES (?, ?) ON CONFLICT DO NOTHING").run(userId, month);
+        ensureMonth(db, userId, month);
         if (change.value === null) {
           db.prepare("DELETE FROM budget_limits WHERE user_id = ? AND month = ? AND category_id = ?").run(userId, month, categoryId);
         } else {
@@ -81,7 +82,7 @@ export function insertCategory(db: DatabaseSync, userId: number, name: string, m
       VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM categories WHERE user_id = ?)) ON CONFLICT(user_id, name) DO NOTHING`)
       .run(userId, name, color, parentId, userId);
     if (result.changes) {
-      db.prepare("INSERT INTO budget_months (user_id, month) VALUES (?, ?) ON CONFLICT DO NOTHING").run(userId, month);
+      ensureMonth(db, userId, month);
       if (limit !== null) {
         db.prepare("INSERT INTO budget_limits (user_id, month, category_id, limit_cents) VALUES (?, ?, ?, ?)")
           .run(userId, month, result.lastInsertRowid, limit);
@@ -112,7 +113,7 @@ export function updateCategories(db: DatabaseSync, userId: number, month: string
     // Detach the edited rows first so valid simultaneous moves work in either form order.
     for (const { id } of parentChanges) setParent.run(null, id, userId);
     for (const { id, parentId } of parentChanges) setParent.run(parentId, id, userId);
-    db.prepare("INSERT INTO budget_months (user_id, month) VALUES (?, ?) ON CONFLICT DO NOTHING").run(userId, month);
+    ensureMonth(db, userId, month);
     for (const entry of updates) {
       if (entry.limit === null) clearLimit.run(userId, month, entry.id);
       else update.run(month, entry.limit, entry.id, userId);

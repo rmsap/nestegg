@@ -6,26 +6,33 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "../../components/ui/button";
 import { Field } from "../../components/ui/field";
 import { InlineEdit } from "../../components/ui/inline-edit";
+import { ProgressBar } from "../../components/ui/progress-bar";
 import { money } from "../../lib/finance";
-import type { Category } from "../../server/budget/queries";
 import { deleteCategory, saveCategory } from "./actions";
+import { columns, Figure, Remaining } from "./figures";
 
 type Choice = { id: number; name: string };
 
-export function CategoryRow({ category, month, depth, budget, parentChoices, replacements, hasChildren }: {
-  category: Category;
+export type RowData = {
+  id: number; name: string; color: string; parentId: number | null; system: boolean; activity: number;
+  limit: number | null; planned: number | null; fromChildren: boolean; setAside: number | null; unallocated: number | null;
+  actual: number; carry: number; rolls: boolean; remaining: number; income: boolean; href: string;
+  parentChoices: Choice[]; replacements: Choice[]; hasChildren: boolean;
+};
+
+export function CategoryRow({ row, month, depth, pace, group }: {
+  row: RowData;
   month: string;
   depth: number;
-  budget: { limit: number | null; spent: number };
-  parentChoices: Choice[];
-  replacements: Choice[];
-  hasChildren: boolean;
+  /** How far through the month it is, in the current month only. */
+  pace?: number;
+  /** A group's own row, which carries its subtotals. */
+  group?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
   const menu = useRef<HTMLDetailsElement>(null);
-  const { limit, spent } = budget;
-  const remaining = (limit ?? 0) - spent;
+  const { id, name, planned, actual, carry, income } = row;
 
   useEffect(() => {
     function dismiss(event: PointerEvent) {
@@ -40,7 +47,7 @@ export function CategoryRow({ category, month, depth, budget, parentChoices, rep
   async function save(field: string, value: string) {
     const form = new FormData();
     form.set("month", month);
-    form.set("category", String(category.id));
+    form.set("category", String(id));
     form.set("field", field);
     form.set("value", value);
     return saveCategory(form);
@@ -57,32 +64,43 @@ export function CategoryRow({ category, month, depth, budget, parentChoices, rep
     });
   }
 
-  return <div className="border-t border-line py-[11px]" style={{ marginInlineStart: depth * 16 }}>
-    <div className="flex flex-wrap items-center gap-1.5">
-      <label className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-accent pointer-coarse:size-11">
-        <input type="color" aria-label={`${category.name} color`} title={`${category.name} color`}
-          className="size-3 cursor-pointer overflow-hidden rounded-full! p-0! [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0"
-          key={category.color} defaultValue={category.color} disabled={saving}
-          onBlur={(event) => {
-            if (event.currentTarget.value !== category.color) saveControl("color", event.currentTarget.value);
-          }} />
-      </label>
-      <h3 className="min-w-0 flex-1" aria-label={category.name}>
-        <InlineEdit label={`${category.name} name`} value={category.name} maxLength={60} required
-          className="min-w-0 max-w-full" onSave={(value) => save("name", value)}>
-          {category.name}
-        </InlineEdit>
-      </h3>
-      <div className="text-right tabular-nums">
-        {money(spent)} / <InlineEdit label={`${category.name} monthly limit`}
-          value={category.limit_cents === null ? "" : (category.limit_cents / 100).toFixed(2)}
-          type="number" min="0" max="1000000" step="0.01" placeholder="Auto"
-          className="text-right" inputClassName="min-w-[8ch]! [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          onSave={(value) => save("limit", value)}>
-          {limit === null ? "No budget" : money(limit)}
-        </InlineEdit>
+  const budgeted = planned !== null || row.rolls || carry !== 0;
+
+  return <div className="border-t border-line px-3 py-1.5">
+    <div className={columns}>
+      <div className="flex min-w-0 items-center gap-1 compact:col-span-3" style={{ paddingInlineStart: depth * 16 }}>
+        <label className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-accent pointer-coarse:size-11">
+          <input type="color" aria-label={`${name} color`} title={`${name} color`}
+            className="size-3 cursor-pointer overflow-hidden rounded-full! p-0! [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0"
+            key={row.color} defaultValue={row.color} disabled={saving}
+            onBlur={(event) => {
+              if (event.currentTarget.value !== row.color) saveControl("color", event.currentTarget.value);
+            }} />
+        </label>
+        <h3 className={`min-w-0 text-[.9375rem] ${group ? "font-semibold" : "font-normal"}`} aria-label={name}>
+          <InlineEdit label={`${name} name`} value={name} maxLength={60} required
+            className="min-w-0 max-w-full" onSave={(value) => save("name", value)}>
+            {name}
+          </InlineEdit>
+        </h3>
       </div>
-      <details ref={menu} className="relative" onBlur={(event) => {
+      <Figure label="Budget" className="compact:row-start-2">
+        <InlineEdit label={`${name} monthly limit`}
+          value={row.limit === null ? "" : (row.limit / 100).toFixed(2)}
+          type="number" min="0" max="1000000" step="0.01" placeholder="Auto"
+          className={`text-right compact:text-left pointer-coarse:min-h-11 ${planned === null ? "text-muted" : ""}`}
+          inputClassName="min-w-[8ch]! [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          onSave={(value) => save("limit", value)}>
+          {planned === null ? "No budget" : money(planned)}
+        </InlineEdit>
+      </Figure>
+      <Figure label="Actual" className="compact:row-start-2">
+        <Link href={row.href} aria-label={`${name} transactions, ${money(actual)}`} className="rounded-sm text-ink hover:underline">{money(actual)}</Link>
+      </Figure>
+      <Figure label="Remaining" className="compact:col-span-2 compact:row-start-2">
+        {budgeted ? <Remaining cents={row.remaining} income={income} /> : <span className="text-muted">—</span>}
+      </Figure>
+      <details ref={menu} className="relative justify-self-end compact:col-start-4 compact:row-start-1" onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
       }} onKeyDown={(event) => {
         if (event.key === "Escape" && menu.current) {
@@ -90,32 +108,33 @@ export function CategoryRow({ category, month, depth, budget, parentChoices, rep
           menu.current.querySelector("summary")?.focus();
         }
       }}>
-        <summary aria-label={`Options for ${category.name}`}
-          className="grid size-8 cursor-pointer list-none place-items-center rounded-md hover:bg-accent pointer-coarse:size-11 [&::-webkit-details-marker]:hidden">
-          <Ellipsis size={18} aria-hidden="true" />
+        <summary aria-label={`Options for ${name}`}
+          className="grid size-7 cursor-pointer list-none place-items-center rounded-md text-muted hover:bg-accent pointer-coarse:size-11 [&::-webkit-details-marker]:hidden">
+          <Ellipsis size={16} aria-hidden="true" />
         </summary>
-        <div className="absolute end-0 z-10 grid w-[min(260px,calc(100vw-68px))] gap-3 rounded-lg border border-line bg-surface p-3.5 shadow-popover">
+        <div className="absolute end-0 z-10 grid w-[min(260px,calc(100vw-68px))] gap-3 rounded-lg border border-line bg-surface p-3.5 text-left shadow-popover">
+          <Link href={`/budget?month=${month}&options=${id}`} scroll={false} className="text-sm">Budget options</Link>
           <Field label="Parent category">
-            <select key={category.parent_id ?? "root"} aria-label={`${category.name} parent category`}
-              defaultValue={category.parent_id ?? ""} disabled={saving}
+            <select key={row.parentId ?? "root"} aria-label={`${name} parent category`}
+              defaultValue={row.parentId ?? ""} disabled={saving}
               onChange={(event) => saveControl("parent", event.currentTarget.value)}>
               <option value="">No parent</option>
-              {parentChoices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              {row.parentChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
             </select>
           </Field>
-          {category.system_key ? <Link href={`/settings/categories?edit=${category.id}`} className="text-sm">Manage in settings</Link> : <details>
+          {row.system ? <Link href={`/settings/categories?edit=${id}`} className="text-sm">Manage in settings</Link> : <details>
             <summary className="cursor-pointer text-sm text-danger">Delete category</summary>
             <div className="mt-2 grid gap-2">
-              <p className="text-sm">Delete {category.name} and its budgets for all months?</p>
-              {hasChildren && <p className="text-sm text-muted">Its immediate children will become top-level categories.</p>}
-              {category.activity > 0 && replacements.length === 0 ? <p className="text-sm">Add another category to receive its transactions.</p>
+              <p className="text-sm">Delete {name} and its budgets for all months?</p>
+              {row.hasChildren && <p className="text-sm text-muted">Its immediate children will become top-level categories.</p>}
+              {row.activity > 0 && row.replacements.length === 0 ? <p className="text-sm">Add another category to receive its transactions.</p>
               : <form action={deleteCategory} className="grid gap-2">
                 <input type="hidden" name="month" value={month} />
-                <input type="hidden" name="category" value={category.id} />
-                {category.activity > 0 && <Field label="Move transactions to">
+                <input type="hidden" name="category" value={id} />
+                {row.activity > 0 && <Field label="Move transactions to">
                   <select name="replacement" defaultValue="" required>
                     <option value="" disabled>Choose a category</option>
-                    {replacements.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                    {row.replacements.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
                   </select>
                 </Field>}
                 <Button type="submit" variant="danger">Delete category</Button>
@@ -127,13 +146,15 @@ export function CategoryRow({ category, month, depth, budget, parentChoices, rep
     </div>
     {saving && <small role="status" className="text-muted">Saving…</small>}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    {limit !== null && <>
-      <div className="my-1.5 h-[7px] overflow-hidden rounded-lg bg-inset" aria-hidden="true">
-        <div className={`h-full ${remaining < 0 ? "bg-over-budget" : "bg-progress"}`}
-          style={{ width: `${Math.min(100, Math.max(0, spent / Math.max(1, limit) * 100))}%` }} />
-      </div>
-      <p className="text-sm text-muted">{money(Math.abs(remaining))} {remaining < 0 ? "over budget" : "remaining"}</p>
-    </>}
-    {category.limit_cents === null && limit !== null && <p className="mt-1 text-sm text-muted">Budget from children</p>}
+    <div className="ps-7" style={{ marginInlineStart: depth * 16 }}>
+      {planned !== null && <ProgressBar label={`${name} progress`} value={actual} limit={planned + carry} pace={pace} overIsGood={income} />}
+      {(row.fromChildren || row.setAside !== null || carry !== 0 || Boolean(row.unallocated)) && <p className="flex flex-wrap gap-x-3 text-xs text-muted">
+        {row.fromChildren && <span>Budget from children</span>}
+        {row.setAside !== null && row.limit === null && <span>Set aside from target</span>}
+        {carry !== 0 && <span>{money(carry)} rolled over</span>}
+        {row.unallocated !== null && row.unallocated !== 0 && <span>{row.unallocated > 0
+          ? `${money(row.unallocated)} unallocated` : `Children exceed this by ${money(-row.unallocated)}`}</span>}
+      </p>}
+    </div>
   </div>;
 }

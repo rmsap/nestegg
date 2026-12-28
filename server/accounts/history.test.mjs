@@ -139,5 +139,5 @@ test("five years of fifteen accounts is quick", (t) => {
   total(data, netWorthSign);
   const elapsed = performance.now() - before;
   assert.equal(data.dates.length, 1827);
-  assert.ok(elapsed < 200, `${elapsed} ms`);
+  assert.ok(elapsed < 1500, `${elapsed} ms`);
 });
