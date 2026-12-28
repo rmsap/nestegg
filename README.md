@@ -1,96 +1,210 @@
-# Nestegg
+<p align="center">
+  <img src="app/icon.svg" alt="Nestegg logo" width="88">
+</p>
 
-Nestegg is a self-hosted personal finance app. It runs on your own machine, keeps its data in one SQLite file there, and syncs bank and card accounts through a provider you give your own keys to. Built with Next.js, TypeScript and Node's built-in SQLite.
+<h1 align="center">Nestegg</h1>
 
-## Run it
+<p align="center">
+  A self-hosted personal finance app. Your accounts, budget, goals and net worth in one place, on a machine you own.
+</p>
 
-You need Node.js 22.14 or later.
+<p align="center">
+  <a href="https://github.com/rmsap/nestegg/releases/latest"><img src="https://img.shields.io/github/v/release/rmsap/nestegg?label=release&color=245e49" alt="Latest release"></a>
+  <a href="https://github.com/rmsap/nestegg/pkgs/container/nestegg"><img src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white" alt="Docker image for amd64 and arm64"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
 
-```sh
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/overview-dark.png">
+    <img src="screenshots/overview.png" alt="The overview: this month's spending against last month, what needs attention, the budget and recent transactions" width="900">
+  </picture>
+</p>
+
+<p align="center"><sub>Every screenshot shows fictional demo data.</sub></p>
+
+## Features
+
+- **Net worth over time** - Bank, card, loan and investment accounts together, plus homes, vehicles and anything else you value by hand
+- **Transactions that sort themselves** - Merchants are cleaned up and categorized as they sync, and your own changes are never overwritten
+- **Rules** - Rename, categorize, tag, split or hide automatically, with a preview before anything changes
+- **Budgets that fit how you spend** - By category, or one flexible number, with rollovers and a year view
+- **Goals of three kinds**:
+  - Save up for something by a date
+  - Contribute every month, quarter or year, such as to a retirement or education account
+  - Pay down debt, and see what an extra payment saves
+- **Recurring bills** - Subscriptions, bills and paychecks found in your history, on a calendar
+- **Cash flow and reports** - See where every dollar went, then click any part of a chart for the transactions behind it
+- **Investments and forecast** - Holdings, performance without contributions, and a long-range projection you can test decisions against
+- **Yours** - One database file on your machine, private to each user, exportable at any time
+
+## Screenshots
+
+### Know where you stand
+
+| Net worth, with history from before your first sync | A home valued by hand, less its loan |
+|---|---|
+| ![Accounts and net worth over a year](screenshots/accounts.png) | ![A home's value, equity and value history](screenshots/home.png) |
+
+### See where it goes
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/reports-dark.png">
+    <img src="screenshots/reports.png" alt="A flow chart from income through groups to categories and savings" width="900">
+  </picture>
+</p>
+
+| Cash flow by month | Spending by group |
+|---|---|
+| ![Income, expenses and net by month](screenshots/cash-flow.png) | ![A donut and table of spending by group](screenshots/spending.png) |
+
+### Keep it tidy
+
+| Transactions | Notes, tags, splits and history |
+|---|---|
+| ![Transactions grouped by day](screenshots/transactions.png) | ![One transaction open in a side panel](screenshots/transaction.png) |
+
+| Rules | Find anything with Cmd or Ctrl K |
+|---|---|
+| ![A list of rules written as if and then](screenshots/rules.png) | ![The command palette over the overview](screenshots/search.png) |
+
+### Plan ahead
+
+| Budget | Recurring bills and income |
+|---|---|
+| ![A monthly budget with a marker for today](screenshots/budget.png) | ![A calendar of bills and paychecks](screenshots/recurring.png) |
+
+| A yearly contribution goal | Paying down debt |
+|---|---|
+| ![Progress on a yearly retirement contribution](screenshots/goals.png) | ![Payoff date and interest saved with an extra payment](screenshots/pay-down.png) |
+
+| Investments | Forecast |
+|---|---|
+| ![Holdings, gains and movers](screenshots/investments.png) | ![Projected net worth over thirty years](screenshots/forecast.png) |
+
+### On your phone
+
+| Overview | Transactions | Budget | Goals |
+|---|---|---|---|
+| ![Overview on a phone](screenshots/phone-overview.png) | ![Transactions on a phone](screenshots/phone-transactions.png) | ![Budget on a phone](screenshots/phone-budget.png) | ![Goals on a phone](screenshots/phone-goals.png) |
+
+## Install
+
+You need [Docker](https://docs.docker.com/get-docker/). It runs on a Raspberry Pi 4 or newer, a Proxmox VM, a mini PC or your laptop.
+
+```bash
+mkdir nestegg && cd nestegg
+curl -fLO https://github.com/rmsap/nestegg/releases/latest/download/compose.yaml
+```
+
+Set `TZ` in `compose.yaml` to your time zone, so that an evening purchase lands on the right day. Then start it:
+
+```bash
+docker compose up -d
+```
+
+Open `http://<your-server>:3000` and create your sign-in. Do this right away: until you do, the first person to open the page can.
+
+### Update
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Nestegg copies your database to `backups` in its data volume before upgrading it, and does not upgrade if the copy fails. See what changed on the [Releases](https://github.com/rmsap/nestegg/releases) page.
+
+### Back up
+
+Your data lives in the `nestegg_data` volume: the database and `secret.key`, which decrypts your bank credentials. Keep the two together.
+
+```bash
+docker compose stop
+docker run --rm -v nestegg_data:/data:ro -v "$PWD":/backup alpine tar czf /backup/nestegg-backup.tar.gz -C /data .
+docker compose start
+```
+
+To restore it, on the same machine or a new one:
+
+```bash
+docker compose down
+docker run --rm -v nestegg_data:/data -v "$PWD":/backup alpine sh -c "rm -rf /data/* && tar xzf /backup/nestegg-backup.tar.gz -C /data"
+docker compose up -d
+```
+
+### Forgot your password?
+
+```bash
+docker compose exec nestegg npm run reset-password
+```
+
+## Connecting a bank
+
+Open **Connections**, add your provider's keys in its settings, and connect. Accounts then sync on a schedule.
+
+| Provider | What it covers | Cost |
+|---|---|---|
+| [Plaid](https://plaid.com/docs/account/billing/) | US banks, cards, loans and investments | Its free Trial plan allows 10 connections. Removing one does not free its slot |
+| Demo Bank | Fictional data, to try things out | Free |
+
+You use your own Plaid account and keys, so nobody sits between you and your bank data. No bank account to connect? Add accounts by hand, or bring past transactions from another app once as a CSV under **Settings, Data**.
+
+## How It Works
+
+One Node.js process serves the app, syncs your accounts and keeps everything in a single SQLite file.
+
+- **Sync** - Each provider is a small adapter behind a common contract, so the rest of the app never knows which bank or service data came from
+- **Classification** - Your own choice always wins, then your rules, then the merchant's usual category, then the provider's guess
+- **One definition of a transaction** - Every total reads the same view of the data, so the budget, reports and lists agree to the cent
+- **Exact money** - Amounts are whole cents, never floating point
+
+Built with [Next.js](https://nextjs.org), TypeScript, Tailwind CSS and Node's built-in SQLite. Five runtime dependencies, no bank SDKs and no chart library.
+
+## Privacy and Security
+
+- **No telemetry** - Nestegg talks only to the provider you connect
+- **Encrypted credentials** - Bank tokens and provider keys are encrypted on disk with a key that stays on your machine
+- **Password required** - The Docker image shows nothing until you create a sign-in. Guessing is slowed down, and you can sign out any device
+- **Take it with you** - Export everything as JSON or CSV, or delete it all, under **Settings, Data**
+
+Serve it over HTTPS on your own network, for example with [Tailscale Serve](https://tailscale.com/kb/1312/serve), rather than opening it to the internet.
+
+## Building from Source
+
+### Requirements
+- Node.js 22.14 or later
+
+### Run
+```bash
+git clone https://github.com/rmsap/nestegg.git
+cd nestegg
 npm install
+npm run seed:demo   # optional: fictional data to look around with
 npm run build
 npm start
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Both `npm start` and `npm run dev` listen on loopback only.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Your data is kept in `data/`.
 
-To look around with fictional data, run `npm run seed:demo` before starting, or connect Demo Bank under **Connections**. The seeded accounts and activity are centred on November 2026.
-
-## What is in it
-
-- **Overview**: the month at a glance, with widgets you can reorder or hide, a monthly review, and a command palette for search and navigation.
-- **Accounts**: balances and their history, net worth over time, manual values for homes, vehicles, valuables and anything else, and loans linked to what secures them.
-- **Transactions**: search and filters, splits, tags, bulk edits, change history, manual entries, and CSV export of what you are looking at.
-- **Rules, categories and merchants**: rename, categorize, tag, hide, split or mark for review automatically.
-- **Cash flow and Reports**: income and spending by category, group, merchant, account or tag, with a flow chart, trends, saved reports and CSV.
-- **Budget**: category or flex budgeting, rollovers and a year view.
-- **Recurring**: bills and income found in your history, as a list and a calendar.
-- **Goals**: saving toward a target, repeating contributions such as a yearly retirement limit, and paying down debt.
-- **Investments** and **Forecast**: holdings and performance, and a long-range net worth projection with events and scenarios.
-- **Settings, Data**: export, one-time import of past records, and deleting all your data.
-
-There are no email or push notifications yet, no installable app shell and no Docker image.
-
-## Sign-in
-
-A new instance is open to anyone who can reach it. Set a username and password under **Settings, Sign-in** before connecting a real bank. Sessions end after 30 days without use, and after 90 days in any case. The same screen changes the password and lists signed-in devices.
-
-If you forget the password, run `npm run reset-password` on the server, or `npm run reset-password -- <username>` when there is more than one user. It asks for the new password on the terminal and signs every device out.
-
-Each user's records, provider keys and settings are kept apart from every other's.
-
-## Bank connections
-
-Open **Connections**, enter your provider keys under the provider's settings, and add a connection. Plaid and the built-in Demo Bank are available. Enabled connections sync on the provider's interval while the server runs; `npm run sync` syncs them all once from the command line, and `NESTEGG_SCHEDULER=0` turns the timer off.
-
-On Plaid's free plan, removing a connection does not give its slot back. Re-authorize a connection to fix a sign-in.
-
-## Your data
-
-Everything lives in `data/`, or in the directory named by `NESTEGG_DATA_DIR`:
-
-- `nestegg.sqlite`, the database
-- `secret.key`, the key that encrypts bank credentials and provider keys, created on first use
-
-Back the two up together. Without the key the stored credentials cannot be read. `NESTEGG_SECRET_KEY` (base64 of 32 bytes) replaces the key file.
-
-### Export
-
-**Settings, Data** downloads transactions as CSV, balance history as CSV, or everything you own as JSON. Password hashes, sessions, bank credentials, provider settings and notification secrets are never included. Transactions can also be exported from the Transactions page with its current filters.
-
-### Import history
-
-**Settings, Data** reads a CSV of past transactions or balances from another app, once. It is a way to bring history with you, not to keep an account up to date; that is what connections do. You map the columns and accounts, see a preview with any problem rows and likely duplicates, and can undo the whole import afterwards. Files are limited to 10 MB and 50,000 rows and are not kept.
-
-Dates you enter anywhere run from 1950 to ten years ahead.
-
-## Deployment
-
-Run it on a machine you control and reach it over your own network, for example with Tailscale Serve. Serve it over HTTPS so that the session cookie is marked Secure. The import screen sends the whole file in one request, so a proxy in front needs to allow bodies of 11 MB.
-
-## Development
-
-```sh
-npm run dev
+### Test
+```bash
 npm run typecheck
 npm test
-npm run lint
-npm run format
 npx playwright install chromium
 npm run build && npm run test:e2e
 ```
 
-Unit tests sit beside the code in `lib/`, `server/` and `scripts/`. Browser tests are in `tests/e2e/` and run the production build against a seeded temporary database on port 3100. CI runs types, tests, the build and the browser tests on each pull request, and lints the files it changes.
+`npm run screenshots` retakes every picture above from demo data.
 
-### Layout
+### Add a provider
 
-- `app/`: pages and their form actions. Pages read the database while rendering.
-- `components/`: shared controls in `ui/`, server-rendered SVG charts in `charts/`.
-- `lib/`: pure calculations and input parsing.
-- `server/`: queries and writes by feature, each taking the database and the user. `server/db/` holds the numbered migrations, `server/imports/` the provider adapters and sync engine, `server/data/` export and import.
+Write one adapter against `server/imports/transaction-provider.ts`, register it in `server/imports/providers.ts`, and make it pass `server/imports/adapter-contract.mjs`. An adapter handles sign-in, paging and signs, and never touches the database.
 
-### Adding a provider
+## License
 
-`server/imports/transaction-provider.ts` defines the contract: begin and complete a connection, fetch accounts and transactions for a date window, and optionally disconnect. An adapter owns authentication, paging and sign conversion and never touches the database. It passes `server/imports/adapter-contract.mjs`, is registered in `server/imports/providers.ts` and gets a row in the `providers` table through a migration.
+MIT License - see [LICENSE](LICENSE) for details.
 
-The original [project plan](docs/PROJECT_PLAN.md) and [interface mock](docs/UI_MOCKS.html) are kept for reference.
+---
+
+Made with 🥚 by [Jack Fetzer](https://github.com/FetzerJack) and [Ryan Saperstein](https://github.com/rmsap)
+
