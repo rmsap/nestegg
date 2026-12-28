@@ -7,7 +7,7 @@ import { authenticate, claimUser, createUser, deleteUser, isProtected, resetPass
 import {
   absoluteLimit, createSession, findSession, hashToken, idleLimit, resolveViewer, revokeSession, sessionList,
 } from "./sessions.ts";
-import { issueDevice, readDevice } from "./known-device.ts";
+import { deviceLifetime, issueDevice, readDevice } from "./known-device.ts";
 import { changePassword, signIn, signOutOthers, signOutSession } from "./sign-in.ts";
 import { blocked, globalScope, usernameScope } from "./throttle.ts";
 
@@ -198,7 +198,7 @@ test("failures across many names delay everyone by a minute at most", (t) => {
 
 test("a browser that has signed in is not kept out by guesses from elsewhere", (t) => {
   const db = claimed(t), key = Buffer.alloc(32, 1);
-  const known = readDevice(key, issueDevice(key, 1));
+  const known = readDevice(key, issueDevice(key, { id: 1, session_version: 1 }, T0), T0);
   for (let i = 0; i < 5; i++) attempt(db, "owner", "wrong password!");
   for (let i = 0; i < 25; i++) attempt(db, "stranger" + i, "wrong password!");
   assert.ok(blocked(db, globalScope, T0) && blocked(db, usernameScope("owner"), T0));
@@ -210,7 +210,7 @@ test("a browser that has signed in is not kept out by guesses from elsewhere", (
 test("a known browser has its own limit, feeds no other and helps with no other user", (t) => {
   const db = claimed(t), key = Buffer.alloc(32, 1);
   createUser(db, { username: "partner", password: PASSWORD });
-  const known = readDevice(key, issueDevice(key, 1));
+  const known = readDevice(key, issueDevice(key, { id: 1, session_version: 1 }, T0), T0);
   for (let i = 0; i < 5; i++) attempt(db, "owner", "wrong password!", T0, { known });
   assert.equal(attempt(db, "owner", PASSWORD, T0, { known }), null);
   assert.equal(count(db, "SELECT count(*) AS n FROM sign_in_throttle"), 1);
@@ -220,10 +220,26 @@ test("a known browser has its own limit, feeds no other and helps with no other 
 });
 
 test("a device cookie that was altered, cut short or signed with another key is ignored", () => {
-  const key = Buffer.alloc(32, 1), value = issueDevice(key, 1);
-  assert.equal(readDevice(key, value).userId, 1);
-  for (const bad of [undefined, "", "2" + value.slice(1), value.slice(0, -1), value + "A", issueDevice(Buffer.alloc(32, 2), 1)]) {
-    assert.equal(readDevice(key, bad), null);
+  const user = { id: 1, session_version: 1 }, key = Buffer.alloc(32, 1), value = issueDevice(key, user, T0);
+  assert.equal(readDevice(key, value, T0).userId, 1);
+  for (const bad of [undefined, "", "2" + value.slice(1), value.slice(0, -1), value + "A", issueDevice(Buffer.alloc(32, 2), user, T0)]) {
+    assert.equal(readDevice(key, bad, T0), null);
+  }
+  assert.ok(readDevice(key, value, at(deviceLifetime - 1)));
+  assert.equal(readDevice(key, value, at(deviceLifetime)), null);
+  assert.equal(readDevice(key, value, at(-1)), null);
+});
+
+test("a password change or reset ends what a device cookie allowed", (t) => {
+  for (const change of [
+    (db) => changePassword(db, 1, { current: PASSWORD, next: NEXT, confirm: NEXT, device: "x" }, T0),
+    (db) => resetPassword(db, 1, NEXT),
+  ]) {
+    const db = claimed(t), key = Buffer.alloc(32, 1);
+    const known = readDevice(key, issueDevice(key, { id: 1, session_version: 1 }, T0), T0);
+    change(db);
+    for (let i = 0; i < 5; i++) attempt(db, "owner", "wrong password!");
+    assert.equal(attempt(db, "owner", NEXT, T0, { known }), null);
   }
 });
 
