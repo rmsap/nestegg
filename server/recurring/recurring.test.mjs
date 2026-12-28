@@ -16,7 +16,7 @@ import {
   accept, dismiss, end, itemDetail, itemForTransaction, link, linkChoices, monthEntries, restore, saveItem, setSkipped, suggestions, summaries,
   otherBills, totals, unlink,
 } from "./items.ts";
-import { runRecurring, userItems } from "./run.ts";
+import { runRecurring, settle, userItems } from "./run.ts";
 
 const TODAY = "2026-11-15";
 const rowsOf = (db, sql, ...args) => db.prepare(sql).all(...args).map((row) => ({ ...row }));
@@ -322,4 +322,18 @@ test("in the seeded household, October shows the card and mortgage payments once
   assert.deepEqual(paying.map((entry) => entry.item.pays).sort(), ["Home loan", "Rewards card"]);
   // What the bills counted as paid is now counted by the items alone.
   assert.deepEqual(totals(paying), { paid: before.reduce((sum, bill) => sum + bill.paid_cents, 0), left: 0 });
+});
+
+test("a next date far from today is refused, and an old item is scheduled only as far back as detection looks", (t) => {
+  const db = open(t);
+  for (const nextDate of ["1000-01-01", "2025-01-01", "2035-01-01"]) {
+    assert.throws(() => saveItem(db, 1, null, { ...itemInput, nextDate, cadence: "weekly" }, TODAY), /next date within/);
+  }
+  const id = saveItem(db, 1, null, { ...itemInput, cadence: "weekly" }, TODAY);
+  db.prepare("INSERT INTO recurring_occurrences (item_id, due_date, expected_cents) VALUES (?, '2022-01-04', -500)").run(id);
+  db.prepare("UPDATE recurring_items SET start_date = '1000-01-01' WHERE id = ?").run(id);
+  settle(db, 1, TODAY);
+  const dates = rowsOf(db, "SELECT due_date FROM recurring_occurrences WHERE item_id = ? ORDER BY due_date", id).map((row) => row.due_date);
+  assert.ok(dates.length > 100 && dates.length < 130, String(dates.length));
+  assert.equal(dates[0], "2022-01-04", "history already recorded is kept");
 });

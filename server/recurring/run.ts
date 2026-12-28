@@ -83,10 +83,11 @@ function release(db: DatabaseSync, userId: number) {
 
 /** One row for each date the item has had, up to a little ahead. */
 function schedule(db: DatabaseSync, item: Item, today: string) {
-  const from = item.source === "manual" ? item.start_date : addDays(item.start_date, -matchWindow[item.cadence]);
+  const start = item.source === "manual" ? item.start_date : addDays(item.start_date, -matchWindow[item.cadence]);
+  const earliest = addDays(today, -lookbackDays), from = start > earliest ? start : earliest;
   const dates = dueDates(item, from, addDays(today, 45));
   db.prepare(`DELETE FROM recurring_occurrences WHERE item_id = ? AND state = 'expected' AND manual = 0
-    AND due_date NOT IN (SELECT value FROM json_each(?))`).run(item.id, JSON.stringify(dates));
+    AND (due_date >= ? OR due_date < ?) AND due_date NOT IN (SELECT value FROM json_each(?))`).run(item.id, from, start, JSON.stringify(dates));
   const taken = db.prepare("SELECT due_date FROM recurring_occurrences WHERE item_id = ?").all(item.id).map((row) => String(row.due_date));
   const add = db.prepare("INSERT INTO recurring_occurrences (item_id, due_date, expected_cents) VALUES (?, ?, ?)");
   for (const date of dates) {
