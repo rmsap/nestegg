@@ -29,7 +29,27 @@
   --color-warning: light-dark(#ffe49a, #493710);
   --color-warning-text: light-dark(#694a00, #ffe49a);
   --color-over-budget: light-dark(#b97454, #e49c7d);
+  --color-positive: light-dark(#1a7044, #7fd6a4);
+  --color-positive-fill: light-dark(#2f8f5b, #3fa46d);
+  --color-negative-fill: light-dark(#c2503c, #d4664f);
+  --color-danger-soft: light-dark(#fbeae6, #3a2723);
+  --color-caution: light-dark(#8a5300, #f0bd5c);
+  --color-caution-fill: light-dark(#c98500, #d99a1e);
   --shadow-popover: 0 4px 12px light-dark(#243b3120, #0008);
+}
+
+/* Static so that SVG and inline styles can read these as variables. */
+@theme static {
+  --color-chart-1: light-dark(#257de0, #338ced);
+  --color-chart-2: light-dark(#f47230, #e76624);
+  --color-chart-3: light-dark(#00b894, #00a888);
+  --color-chart-4: light-dark(#f2a600, #d28e05);
+  --color-chart-5: light-dark(#ee7fac, #e24d8b);
+  --color-chart-6: light-dark(#008a17, #0aac23);
+  --color-chart-7: light-dark(#6a4ce2, #9887ef);
+  --color-chart-8: light-dark(#ec4647, #eb6263);
+  --color-chart-grid: light-dark(#e6e9e7, #333a36);
+  --color-chart-axis: light-dark(#6b7770, #8b9a91);
 }
 
 @custom-variant compact (@media (max-width: 680px));
@@ -48,11 +68,11 @@
   }
 
   h1 {
-    @apply text-[clamp(1.9rem,5vw,2.65rem)] font-bold tracking-[-.045em];
+    @apply text-[1.375rem] font-semibold tracking-[-.015em];
   }
 
   h2 {
-    @apply text-[1.2rem] font-bold;
+    @apply text-base font-semibold;
   }
 
   h3 {

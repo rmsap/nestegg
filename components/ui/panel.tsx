@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 
-export const panelSurface = "min-w-0 rounded-[14px] border p-5 compact:p-4";
+export const panelSurface = "min-w-0 rounded-xl border p-4";
 
 export function Panel({ heading, headingAside, children, className, ...props }: ComponentProps<"section"> & {
   heading?: string;

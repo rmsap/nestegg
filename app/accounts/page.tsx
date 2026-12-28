@@ -1,3 +1,6 @@
+import { Landmark } from "lucide-react";
+import { ButtonLink } from "../../components/ui/button";
+import { EmptyState } from "../../components/ui/empty-state";
 import { Metric, MetricGrid } from "../../components/metric";
 import { PageHeading } from "../../components/page-heading";
 import { Panel } from "../../components/ui/panel";
@@ -24,9 +27,11 @@ export default async function AccountsPage() {
   return <>
     <PageHeading title="Accounts" />
     {hasBalances && <MetricGrid>
-      <Metric label={allBalances ? "Net worth" : "Net worth from known balances"} value={knownNetWorth(list)} primary />
+      <Metric label={allBalances ? "Net worth" : "Net worth from known balances"} value={knownNetWorth(list)} />
     </MetricGrid>}
-    {list.length === 0 && <Panel><p>No accounts yet.</p></Panel>}
+    {list.length === 0 && <Panel>
+      <EmptyState title="No accounts yet" icon={Landmark} action={<ButtonLink href="/connections?add=1" size="sm">Add connection</ButtonLink>} />
+    </Panel>}
     <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,195px),1fr))] gap-3.5">
       {groups.map((group) => {
         const members = list.filter((account) => account.kind === group.kind);

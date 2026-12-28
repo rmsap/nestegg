@@ -1,6 +1,6 @@
 # Nestegg
 
-Nestegg is a local budgeting prototype built with Next.js App Router, TypeScript, and SQLite. The seed loads sample accounts and activity for November 2026, the default reporting month. Categories, monthly limits, accounts, and transaction reviews are saved in `data/nestegg.sqlite`.
+Nestegg is a local budgeting prototype built with Next.js App Router, TypeScript, and SQLite. Pages open on the current month. The seed loads sample accounts and activity for November 2026, so step back to that month to see them, or connect the Demo Bank for recent activity. Categories, monthly limits, accounts, and transaction reviews are saved in `data/nestegg.sqlite`.
 
 ## Run locally
 
@@ -13,6 +13,8 @@ npm.cmd run dev
 ```
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The development and start scripts bind to loopback. Use fictional data during this phase. Application authentication is planned before deployment or ingestion of real financial data.
+
+The sidebar opens on hover; **Keep open** pins it on that device, and on a phone it becomes a menu. Use the arrows beside the month to move between months. **Overview** charts this month's spending against last month's.
 
 Open **Budget** and press **+** to add a category. Click a category name or budget to edit it, press Enter to save or Escape to cancel, or click away to save a valid change. The color dot opens a color picker, and the **⋯** menu contains parent selection and deletion. Deleting a category with transactions requires a destination category. **Transactions** supports search, category filters, and review.
 
@@ -49,7 +51,7 @@ Playwright starts the production build on port 3100 with a fresh demo database i
 ## Code layout
 
 - `app/` contains the App Router pages and shared layout. Budget and Transactions each own their form actions. The overview lives at `/`.
-- `components/` contains shared presentation such as navigation, metrics, and the activity list.
+- `components/` contains shared presentation such as navigation, headings, metrics, and the activity list. `components/ui/` holds the shared controls and `components/charts/` the server-rendered SVG charts; their geometry is in `lib/charts.ts`.
 - `server/budget/` and `server/transactions/` contain SQLite queries and writes for each feature. The form actions parse input and delegate to these modules.
 - `server/db/` handles the SQLite connection and numbered migrations. `server/accounts/` reads persisted accounts, and `server/goals/` stores savings goals. `scripts/seed-demo.mjs` loads sample rows separately.
 

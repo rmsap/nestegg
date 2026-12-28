@@ -11,7 +11,7 @@ export default defineConfig({
   use: { baseURL, browserName: "chromium", trace: "retain-on-failure" },
   webServer: {
     command: "npm run seed:demo && npm start -- --port 3100",
-    env: { NESTEGG_DATA_DIR: dataDirectory, NESTEGG_SECRET_KEY: "", NESTEGG_SCHEDULER: "0" },
+    env: { NESTEGG_DATA_DIR: dataDirectory, NESTEGG_SECRET_KEY: "", NESTEGG_SCHEDULER: "0", NESTEGG_TODAY: "2026-11-15" },
     url: baseURL,
     reuseExistingServer: false,
   },

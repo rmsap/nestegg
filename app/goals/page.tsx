@@ -1,6 +1,7 @@
-import { Plus } from "lucide-react";
+import { Plus, Target } from "lucide-react";
 import { PageHeading } from "../../components/page-heading";
 import { ButtonLink } from "../../components/ui/button";
+import { EmptyState } from "../../components/ui/empty-state";
 import { Field } from "../../components/ui/field";
 import { Modal } from "../../components/ui/modal";
 import { Panel } from "../../components/ui/panel";
@@ -54,7 +55,7 @@ export default async function GoalsPage({ searchParams }: {
 
   return <>
     <PageHeading title="Goals" action={
-      <ButtonLink href="/goals?add=1" variant="primary" size="sm" className="size-11 justify-center" aria-label="New goal" title="New goal">
+      <ButtonLink href="/goals?add=1" variant="primary" size="sm" className="size-9 justify-center pointer-coarse:size-11" aria-label="New goal" title="New goal">
         <Plus size={20} aria-hidden="true" />
       </ButtonLink>
     } />
@@ -63,7 +64,7 @@ export default async function GoalsPage({ searchParams }: {
       <p className="mb-2 text-sm text-muted">Available funds are split evenly among the unfinished goals on each account.</p>
       {accounts.map((account) => <AccountReservations key={account.id} account={account} />)}
     </Panel>}
-    {goals.length === 0 ? <Panel><p className="text-sm text-muted">No savings goals yet.</p></Panel>
+    {goals.length === 0 ? <Panel><EmptyState title="No savings goals yet." icon={Target} /></Panel>
     : <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,195px),1fr))] gap-3.5">
       {goals.map((item) => <GoalCard key={item.id} goal={item} account={accounts.find(({ id }) => id === item.account_id)} />)}
     </div>}

@@ -30,8 +30,16 @@ test("the sidebar expands on desktop and navigation fits a phone viewport", asyn
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(sidebar).toHaveCSS("width", "390px");
+  await expect(navigation).toBeHidden();
+  const menu = page.getByRole("button", { name: "Open menu" });
+  await menu.click();
+  await page.keyboard.press("Escape");
+  await expect(navigation).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.click();
   await navigation.getByRole("link", { name: "Transactions" }).click();
   await expect(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
+  await expect(navigation).toBeHidden();
   expect(await page.locator("html").evaluate((root) => root.scrollWidth - root.clientWidth)).toBe(0);
 });
 
@@ -45,8 +53,7 @@ test("transaction search, category filter and reporting month compose", async ({
   await expect(page.getByText("Market pantry order")).toBeVisible();
   await expect(page.getByText("Whole Foods Market")).toHaveCount(0);
   await expect(page.getByText("Neighborhood Coffee")).toHaveCount(0);
-  await page.getByLabel("Reporting month").fill("2026-10");
-  await page.getByRole("button", { name: "Go", exact: true }).click();
+  await page.getByRole("link", { name: "Previous month" }).click();
   await expect(page.getByText("October 2026")).toBeVisible();
   await expect(page.getByText("No matching transactions.")).toBeVisible();
   await expect(category).toHaveValue("Groceries");
