@@ -127,9 +127,9 @@ test("an interrupted sync cannot allocate funds or overwrite the newer balance",
 test("a first sync covers 730 days and a later sync starts lookback_days before the previous sync", async (t) => {
   const { adapter, sync, rows } = setup(t);
   await sync(T0);
-  assert.deepEqual(adapter.calls[0].window, { start: "2024-11-10", end: "2026-11-10" });
+  assert.deepEqual(adapter.calls[0].window, { start: "2024-11-10", end: "2026-11-10", historyStart: "2024-11-10" });
   await sync(later(3));
-  assert.deepEqual(adapter.calls[1].window, { start: "2026-10-31", end: "2026-11-13" });
+  assert.deepEqual(adapter.calls[1].window, { start: "2026-10-31", end: "2026-11-13", historyStart: "2024-11-13" });
   assert.deepEqual(rows("SELECT window_start, window_end FROM sync_runs ORDER BY id"), [
     { window_start: "2024-11-10", window_end: "2026-11-10" },
     { window_start: "2026-10-31", window_end: "2026-11-13" },

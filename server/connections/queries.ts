@@ -7,12 +7,24 @@ export type ProviderRow = {
 export type ConnectionRow = {
   id: number; provider: string; label: string; status: string; enabled: number;
   last_synced_at: string | null; last_error: string | null; accounts: number;
+  notices: string[];
+  /** Whether offering to add investment and loan details still makes sense. */
+  lacks_details: boolean;
 };
 export type SyncRunRow = {
   started_at: string; finished_at: string | null; status: string; trigger: string;
   transactions_added: number; transactions_updated: number; transactions_removed: number; error: string | null;
 };
 export type EventRow = { at: string; severity: string; type: string; message: string; connection: string | null };
+
+function noticeList(value: unknown) {
+  if (typeof value !== "string") return [];
+  try {
+    return (JSON.parse(value) as { message: string }[]).map((item) => String(item.message));
+  } catch {
+    return [];
+  }
+}
 
 // SQLite rows have a null prototype. Client component props need plain objects.
 export function providerList(db: DatabaseSync, userId: number) {
@@ -28,9 +40,16 @@ export function providerList(db: DatabaseSync, userId: number) {
 export function connectionList(db: DatabaseSync, userId: number) {
   return db.prepare(`
     SELECT c.id, c.provider, c.label, c.status, c.enabled, c.last_synced_at, c.last_error,
-      (SELECT COUNT(*) FROM accounts a WHERE a.connection_id = c.id AND a.user_id = c.user_id) AS accounts
+      (SELECT COUNT(*) FROM accounts a WHERE a.connection_id = c.id AND a.user_id = c.user_id) AS accounts,
+      c.notices, c.details_requested_at,
+      EXISTS (SELECT 1 FROM accounts a WHERE a.connection_id = c.id AND a.user_id = c.user_id AND (a.provider_apr_bps IS NOT NULL
+        OR a.provider_minimum_payment_cents IS NOT NULL OR a.next_due_date IS NOT NULL
+        OR EXISTS (SELECT 1 FROM holdings h WHERE h.account_id = a.id))) AS detailed
     FROM connections c WHERE c.user_id = ? ORDER BY c.provider, c.id
-  `).all(userId).map((row) => ({ ...row })) as ConnectionRow[];
+  `).all(userId).map(({ notices, details_requested_at, detailed, ...row }) => {
+    const found = noticeList(notices);
+    return { ...row, notices: found, lacks_details: found.length > 0 || (!details_requested_at && !detailed) };
+  }) as ConnectionRow[];
 }
 
 export type LinkedAccount = { name: string; kind: string; last_four: string | null; balance_cents: number | null };

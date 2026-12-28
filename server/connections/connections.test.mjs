@@ -31,7 +31,7 @@ test("connections are ordered by provider then id and count their accounts", (t)
     (1, 'A', 'bank', 'asset', 1, 'a'), (1, 'B', 'bank', 'asset', 1, 'b'), (1, 'C', 'bank', 'asset', 3, 'c');`);
   const rows = connectionList(db, 1);
   assert.deepEqual(rows.map((row) => [row.id, row.accounts]), [[1, 2], [2, 0], [3, 1]]);
-  assert.deepEqual(rows[0], { id: 1, provider: "fixture", label: "One", status: "active", enabled: 1, last_synced_at: null, last_error: null, accounts: 2 });
+  assert.deepEqual(rows[0], { id: 1, provider: "fixture", label: "One", status: "active", enabled: 1, last_synced_at: null, last_error: null, accounts: 2, notices: [], lacks_details: true });
 });
 
 test("recent runs are newest first, limited, and derive their trigger", (t) => {

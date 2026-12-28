@@ -16,11 +16,13 @@ export type Bill = {
 /** Card and loan due dates in one month, paid by money arriving on the account. */
 export function bills(db: DatabaseSync, userId: number, month: string, today: string): Bill[] {
   const accounts = db.prepare(`
-    SELECT a.id, COALESCE(a.display_name, a.name) AS name, a.kind, a.due_day, a.statement_balance_cents, a.statement_date,
-      a.minimum_payment_cents, a.planned_payment_cents, EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.removed_at IS NULL) AS heard
+    SELECT a.id, COALESCE(a.display_name, a.name) AS name, a.kind, COALESCE(a.due_day, a.provider_due_day) AS due_day,
+      COALESCE(a.statement_balance_cents, a.provider_statement_balance_cents) AS statement_balance_cents,
+      COALESCE(a.statement_date, a.provider_statement_date) AS statement_date,
+      COALESCE(a.minimum_payment_cents, a.provider_minimum_payment_cents) AS minimum_payment_cents, a.planned_payment_cents, EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.removed_at IS NULL) AS heard
     FROM accounts a
-    WHERE a.user_id = ? AND a.kind IN ('credit_card', 'loan') AND a.due_day IS NOT NULL AND a.closed_at IS NULL AND a.hidden = 0
-    ORDER BY a.due_day, a.id
+    WHERE a.user_id = ? AND a.kind IN ('credit_card', 'loan') AND COALESCE(a.due_day, a.provider_due_day) IS NOT NULL AND a.closed_at IS NULL AND a.hidden = 0
+    ORDER BY 4, a.id
   `).all(userId) as Account[];
   const received = db.prepare(`
     SELECT COALESCE(SUM(t.amount_cents), 0) AS paid FROM ledger t

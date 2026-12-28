@@ -24,6 +24,7 @@ export function countableRows(db: DatabaseSync, userId: number, today: string) {
     JOIN merchants m ON m.id = t.merchant_id AND m.user_id = a.user_id
     LEFT JOIN categories c ON c.id = t.category_id AND c.user_id = a.user_id
     WHERE a.user_id = ? AND t.removed_at IS NULL AND t.split_parent_id IS NULL AND t.hidden = 0 AND a.exclude_transactions = 0
+      AND COALESCE(t.activity, 'contribution') IN ('contribution', 'withdrawal')
       AND (t.pending = 0 OR u.count_pending = 1) AND COALESCE(t.user_date, t.date) BETWEEN ? AND ?
     ORDER BY date, t.id
   `).all(userId, addDays(today, -lookbackDays), today) as Row[];

@@ -221,3 +221,22 @@ test("upgrading a populated version 17 database rebuilds accounts without losing
   db.exec("DELETE FROM connections");
   assert.equal(rows("SELECT connection_id FROM accounts WHERE id = 4")[0].connection_id, null);
 });
+
+test("upgrading a populated version 22 database adds investment storage and leaves what is there alone", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("PRAGMA foreign_keys = OFF");
+  for (const migration of migrations.slice(0, 22)) db.exec(migration.sql);
+  db.exec("PRAGMA user_version = 22; PRAGMA foreign_keys = ON");
+  const connection = connect(db);
+  db.exec(`INSERT INTO accounts (id, user_id, name, kind, class, apr_bps, due_day, connection_id, external_id)
+      VALUES (4, 1, 'Card', 'credit_card', 'liability', 1999, 21, ${connection}, 'x');
+    INSERT INTO transactions (id, date, merchant, account_id, amount_cents, kind) VALUES (1, '2026-11-01', 'Market', 4, -900, 'expense');`);
+  initialize(db);
+  const row = (sql) => ({ ...db.prepare(sql).get() });
+  assert.deepEqual(row("SELECT apr_bps, due_day, provider_apr_bps, next_due_date, overdue FROM accounts WHERE id = 4"),
+    { apr_bps: 1999, due_day: 21, provider_apr_bps: null, next_due_date: null, overdue: null });
+  assert.deepEqual(row("SELECT amount_cents, activity FROM transactions WHERE id = 1"), { amount_cents: -900, activity: null });
+  assert.deepEqual(row("SELECT notices, details_requested_at FROM connections"), { notices: null, details_requested_at: null });
+  assert.equal(row("SELECT COUNT(*) AS n FROM holdings").n, 0);
+});

@@ -368,7 +368,7 @@ test("demo connections with different names do not share ids", async (t) => {
   const ids = (sql) => new Set(rows(sql).map((row) => row.external_id));
   const accounts = ids("SELECT external_id FROM accounts");
   const transactions = ids("SELECT external_id FROM transactions");
-  assert.equal(accounts.size, 8);
+  assert.equal(accounts.size, 12);
   assert.equal(transactions.size, rows("SELECT id FROM transactions").length);
 });
 

@@ -93,7 +93,7 @@ test("beginConnect sends products for a new link and the access token for a repa
   assert.equal(fresh.calls[0].path, "/link/token/create");
   assert.deepEqual(fresh.calls[0].body, {
     client_name: "Nestegg", language: "en", country_codes: ["US"], user: { client_user_id: "nestegg-owner" },
-    products: ["transactions"], transactions: { days_requested: 730 },
+    products: ["transactions"], transactions: { days_requested: 730 }, optional_products: ["investments", "liabilities"],
   });
   const redirected = transport();
   await plaid.beginConnect({ settings: { ...settings, redirectUri: "https://nest.example/oauth" }, request: redirected.request, now: T0 });

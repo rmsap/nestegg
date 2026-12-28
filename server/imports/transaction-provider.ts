@@ -1,3 +1,42 @@
+import type { SecurityType } from "../../lib/investments.ts";
+
+/** What an investment account row is. Only contributions and withdrawals move money in or out of the investments. */
+export type Activity = "contribution" | "withdrawal" | "trade" | "dividend" | "interest" | "fee" | "tax";
+
+export type ProviderHolding = {
+  // The provider's stable id for the security.
+  securityId: string;
+  ticker?: string;
+  name: string;
+  type: SecurityType;
+  // Exact decimal strings.
+  quantity: string;
+  price: string;
+  valueCents: number;
+  costBasisCents?: number | null;
+  asOf: string;
+};
+
+// A field left out is unknown to the provider.
+export type ProviderLiability = {
+  aprBps?: number;
+  minimumPaymentCents?: number;
+  statementBalanceCents?: number;
+  statementDate?: string;
+  nextDueDate?: string;
+  overdue?: boolean;
+};
+
+// A part of an account that could not be fetched. What is stored for it is kept.
+export type ProviderNotice = { part: "holdings" | "activity" | "liability"; message: string };
+
+export type FetchWindow = {
+  start: string;
+  end: string;
+  // How far back to look for history that does not arrive incrementally.
+  historyStart?: string;
+};
+
 export type ProviderTransaction = {
   externalId: string;
   date: string;
@@ -19,6 +58,7 @@ export type ProviderTransaction = {
   authorizedDate?: string;
   // The external id of an earlier pending row of the same account that this row supersedes.
   replaces?: string;
+  activity?: Activity;
 };
 
 export type ProviderAccount = {
@@ -34,6 +74,13 @@ export type ProviderAccount = {
   subtype?: string;
   creditLimitCents?: number | null;
   transactions: ProviderTransaction[];
+  // Left out when holdings were not fetched; empty when the account holds nothing.
+  holdings?: ProviderHolding[];
+  // Left out when debt terms were not fetched.
+  liability?: ProviderLiability;
+  notices?: ProviderNotice[];
+  // Listed only by an optional part, so one that cannot be stored is skipped instead of failing the sync.
+  supplementary?: boolean;
 };
 
 export type ProviderContext = {
@@ -63,10 +110,12 @@ export type ProviderAdapter = {
   key: string;
   settings: SettingField[];
   transport?(settings: Record<string, string>): typeof fetch;
-  beginConnect(ctx: ProviderContext, existingCredential?: string): Promise<ConnectStart>;
+  // True when an existing connection can be asked to share investment and loan details.
+  addsDetails?: boolean;
+  beginConnect(ctx: ProviderContext, existingCredential?: string, options?: { details?: boolean }): Promise<ConnectStart>;
   completeConnect(ctx: ProviderContext, payload: unknown, existingCredential?: string): Promise<{ credential: string; label: string }>;
   // The window is inclusive YYYY-MM-DD dates.
-  fetchAccounts(ctx: ProviderContext, credential: string, window: { start: string; end: string }): Promise<ProviderAccount[]>;
+  fetchAccounts(ctx: ProviderContext, credential: string, window: FetchWindow): Promise<ProviderAccount[]>;
   disconnect?(ctx: ProviderContext, credential: string): Promise<void>;
   // What a stored category string means, for rows synced before it was read.
   classifyStored?(category: string, row: StoredRow): Pick<ProviderTransaction, "kind" | "categoryKey"> | undefined;

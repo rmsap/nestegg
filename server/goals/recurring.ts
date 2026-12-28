@@ -43,6 +43,7 @@ export type GoalProgress = Progress & {
 type Row = {
   id: number; date: string; amount_cents: number; type: string; account_id: number; account_name: string; merchant_id: number | null;
   merchant: string; category_id: number | null; system_key: string | null; description: string | null; pending: number; hidden: number; counted: number;
+  activity: string | null;
 };
 
 type Link = { id: number; goal_id: number; transaction_id: number | null; excluded: number; date: string | null; amount_cents: number | null; label: string | null; period: string | null };
@@ -59,6 +60,8 @@ const notContributions = new Set(["interest", "dividends", "buy", "sell", "balan
 
 /** Transfers on the account in either direction and deposits into it, never market movement or trades. */
 function arrives(row: Row) {
+  // A bank that says what an investment row is settles it; only money from outside is a contribution.
+  if (row.activity) return (row.activity === "contribution" || row.activity === "withdrawal") && !notContributions.has(row.system_key ?? "");
   if (notContributions.has(row.system_key ?? "") || movement.test(`${row.merchant} ${row.description ?? ""}`)) return false;
   return row.type === "transfer" || (row.type === "income" && row.amount_cents > 0);
 }
@@ -66,7 +69,7 @@ function arrives(row: Row) {
 /** The two sides of money moved between the user's own accounts: same amount, opposite signs, a few days apart. */
 function transferPairs(rows: Row[]) {
   const pairs = new Map<number, number>();
-  const moves = rows.filter((row) => row.type === "transfer");
+  const moves = rows.filter((row) => row.type === "transfer" && row.activity !== "trade");
   const incoming = new Map<number, Row[]>();
   for (const row of moves) {
     if (row.amount_cents > 0) incoming.set(row.amount_cents, [...incoming.get(row.amount_cents) ?? [], row]);
@@ -107,8 +110,8 @@ export function recurringProgress(db: DatabaseSync, userId: number, today: strin
   if (!list.length) return [];
   const rows = db.prepare(`
     SELECT l.id, l.date, l.amount_cents, l.type, l.account_id, l.account_name, l.merchant_id, l.merchant, l.category_id, k.system_key,
-      l.original_description AS description, l.pending, l.hidden, l.counted
-    FROM ledger l LEFT JOIN categories k ON k.id = l.category_id AND k.user_id = l.user_id
+      l.original_description AS description, l.pending, l.hidden, l.counted, t.activity
+    FROM ledger l JOIN transactions t ON t.id = l.id LEFT JOIN categories k ON k.id = l.category_id AND k.user_id = l.user_id
     WHERE l.user_id = $user AND (l.type = 'transfer'
       OR l.account_id IN (SELECT account_id FROM recurring_goals WHERE user_id = $user AND source = 'account')
       OR l.merchant_id IN (SELECT merchant_id FROM recurring_goals WHERE user_id = $user AND source = 'merchant')

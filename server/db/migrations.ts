@@ -978,6 +978,53 @@ export const migrations = [
       ALTER TABLE users ADD COLUMN debt_extra_cents INTEGER NOT NULL DEFAULT 0 CHECK (debt_extra_cents >= 0);
     `,
   },
+  {
+    version: 23,
+    // The provider_ columns hold what a bank reports; the plain columns beside them are the user's own and win.
+    sql: `
+      ALTER TABLE accounts ADD COLUMN provider_apr_bps INTEGER CHECK (provider_apr_bps BETWEEN 0 AND 100000);
+      ALTER TABLE accounts ADD COLUMN provider_minimum_payment_cents INTEGER CHECK (provider_minimum_payment_cents >= 0);
+      ALTER TABLE accounts ADD COLUMN provider_due_day INTEGER CHECK (provider_due_day BETWEEN 1 AND 31);
+      ALTER TABLE accounts ADD COLUMN provider_statement_balance_cents INTEGER;
+      ALTER TABLE accounts ADD COLUMN provider_statement_date TEXT CHECK (length(provider_statement_date) = 10);
+      ALTER TABLE accounts ADD COLUMN next_due_date TEXT CHECK (length(next_due_date) = 10);
+      ALTER TABLE accounts ADD COLUMN overdue INTEGER CHECK (overdue IN (0,1));
+      ALTER TABLE transactions ADD COLUMN activity TEXT CHECK (activity IN ('contribution', 'withdrawal', 'trade', 'dividend', 'interest', 'fee', 'tax'));
+      ALTER TABLE connections ADD COLUMN notices TEXT CHECK (length(notices) <= 4000);
+      ALTER TABLE connections ADD COLUMN details_requested_at TEXT;
+
+      CREATE TABLE securities (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        key TEXT NOT NULL CHECK (length(key) BETWEEN 1 AND 200),
+        ticker TEXT CHECK (length(ticker) BETWEEN 1 AND 20),
+        name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 120),
+        type TEXT NOT NULL CHECK (type IN ('stock', 'etf', 'mutual_fund', 'bond', 'cash', 'crypto', 'option', 'other')),
+        UNIQUE (user_id, key)
+      ) STRICT;
+      CREATE TABLE holdings (
+        account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        security_id INTEGER NOT NULL REFERENCES securities(id) ON DELETE CASCADE,
+        quantity TEXT NOT NULL,
+        price TEXT NOT NULL,
+        value_cents INTEGER NOT NULL,
+        cost_basis_cents INTEGER,
+        as_of TEXT NOT NULL CHECK (length(as_of) = 10),
+        PRIMARY KEY (account_id, security_id)
+      ) STRICT;
+      CREATE INDEX holding_security ON holdings(security_id);
+      CREATE TABLE holding_snapshots (
+        account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        security_id INTEGER NOT NULL REFERENCES securities(id) ON DELETE CASCADE,
+        date TEXT NOT NULL CHECK (length(date) = 10),
+        quantity TEXT NOT NULL,
+        price TEXT NOT NULL,
+        value_cents INTEGER NOT NULL,
+        PRIMARY KEY (account_id, security_id, date)
+      ) STRICT;
+      CREATE INDEX holding_snapshot_security ON holding_snapshots(security_id);
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {
