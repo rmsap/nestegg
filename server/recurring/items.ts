@@ -211,6 +211,8 @@ export function saveItem(db: DatabaseSync, userId: number, id: number | null, in
     if (!["income", "expense", "transfer"].includes(type)) throw new RecurringError("Choose a type.");
     if (!cadences.includes(cadence)) throw new RecurringError("Choose how often.");
     if (!realDate(input.nextDate)) throw new RecurringError("Enter the next date.");
+    // Every date between here and today becomes a row, so a far-off year must not get in.
+    if (input.nextDate < addDays(today, -400) || input.nextDate > addDays(today, 1100)) throw new RecurringError("Enter a next date within a year back or three years ahead.");
     if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) throw new RecurringError("Enter an amount above zero.");
     const name = input.name?.trim() || null;
     if (name && name.length > 80) throw new RecurringError("Enter a name of up to 80 characters.");
