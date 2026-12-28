@@ -83,11 +83,9 @@ export async function runJob(db: DatabaseSync, handlers: Record<string, JobHandl
 export async function runDueJobs(db: DatabaseSync, handlers: Record<string, JobHandler>, now = new Date()) {
   const due = db.prepare("SELECT key FROM jobs WHERE enabled = 1 AND (next_run_at IS NULL OR next_run_at <= ?) ORDER BY key")
     .all(now.toISOString()).map((row) => String(row.key));
-  const ran: string[] = [];
-  for (const key of due) {
-    if (await runJob(db, handlers, key, "schedule", now)) ran.push(key);
-  }
-  return ran;
+  // Side by side, so that a slow job holds back no other.
+  const ran = await Promise.all(due.map(async (key) => await runJob(db, handlers, key, "schedule", now) ? key : null));
+  return ran.filter((key) => key !== null);
 }
 
 function inTransaction(db: DatabaseSync, work: () => void) {

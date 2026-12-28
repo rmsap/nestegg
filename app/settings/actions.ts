@@ -8,6 +8,7 @@ import { parseColorMode, parsePrimaryColor } from "../../lib/theme";
 import { createSession } from "../../server/auth/sessions";
 import { changePassword, signOutOthers, signOutSession } from "../../server/auth/sign-in";
 import { database } from "../../server/db/connection";
+import { dismissVersion, setCheckUpdates } from "../../server/updates/updates";
 import { AccountError, claimUser, setUserAppearance } from "../../server/users/users";
 
 function settings(message: string): never {
@@ -28,6 +29,18 @@ export async function saveAppearance(_previous: string | null, form: FormData) {
   setUserAppearance(database(), user.id, color, mode);
   revalidatePath("/", "layout");
   return null;
+}
+
+export async function saveUpdateCheck(form: FormData) {
+  const user = await currentUser();
+  setCheckUpdates(database(), user.id, form.get("check") !== null);
+  revalidatePath("/", "layout");
+}
+
+export async function dismissUpdate(form: FormData) {
+  const user = await currentUser();
+  dismissVersion(database(), user.id, form.get("version"));
+  revalidatePath("/");
 }
 
 export async function setUpSignIn(form: FormData) {

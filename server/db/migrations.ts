@@ -1075,6 +1075,20 @@ export const migrations = [
       ) STRICT;
     `,
   },
+  {
+    version: 27,
+    sql: `
+      ALTER TABLE users ADD COLUMN check_updates INTEGER NOT NULL DEFAULT 1 CHECK (check_updates IN (0,1));
+      ALTER TABLE users ADD COLUMN dismissed_version TEXT CHECK (length(dismissed_version) <= 40);
+      CREATE TABLE update_check (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        latest_version TEXT CHECK (length(latest_version) <= 40),
+        checked_at TEXT NOT NULL,
+        ok INTEGER NOT NULL CHECK (ok IN (0,1))
+      ) STRICT;
+      INSERT INTO jobs (key, schedule) VALUES ('check-updates', '0 * * * *');
+    `,
+  },
 ];
 
 /** Refreshes the planner's statistics where the tables have changed much; without them date ranges are read the slow way. */

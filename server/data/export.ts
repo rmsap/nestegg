@@ -53,7 +53,7 @@ const byTransaction = `transaction_id IN (SELECT t.id FROM transactions t JOIN a
 
 /** What the archive holds. Columns are listed one by one, so a new one is not exported until someone says so. */
 export const archived: Record<string, { where: string; columns: string; omitted?: string }> = {
-  users: { where: "id = $user", columns: "id username currency primary_color color_mode review_mode count_pending budget_mode debt_extra_cents review_done_month created_at", omitted: "password_hash session_version" },
+  users: { where: "id = $user", columns: "id username currency primary_color color_mode review_mode count_pending budget_mode debt_extra_cents review_done_month check_updates dismissed_version created_at", omitted: "password_hash session_version" },
   connections: { where: "user_id = $user", columns: "id user_id provider label status enabled last_synced_at last_error notices details_requested_at created_at", omitted: "credential_encrypted" },
   accounts: { where: "user_id = $user", columns: "id user_id name display_name kind class subtype provider_subtype currency balance_cents balance_as_of connection_id external_id institution last_four closed_at created_at goal_buffer_cents notes position hidden exclude_from_net_worth exclude_transactions credit_limit_cents provider_credit_limit_cents apr_bps provider_apr_bps minimum_payment_cents provider_minimum_payment_cents planned_payment_cents due_day provider_due_day next_due_date overdue statement_balance_cents provider_statement_balance_cents statement_date provider_statement_date secured_by_account_id" },
   balance_snapshots: { where: byAccount, columns: "account_id date balance_cents source import_id" },
@@ -94,7 +94,7 @@ export const archived: Record<string, { where: string; columns: string; omitted?
 };
 
 /** Tables left out on purpose: secrets, sign-in state and what belongs to the server rather than a user. */
-export const notArchived = ["sessions", "sign_in_throttle", "used_connect_states", "user_providers", "providers", "jobs", "job_runs"];
+export const notArchived = ["sessions", "sign_in_throttle", "used_connect_states", "user_providers", "providers", "jobs", "job_runs", "update_check"];
 
 /** Everything the user owns, as JSON, a page of rows at a time. */
 export function* archive(db: DatabaseSync, userId: number, now = new Date()) {

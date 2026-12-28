@@ -48,5 +48,5 @@ test("an unclaimed instance shows nothing but the form that claims it, once", as
   await late.context().close();
 
   await page.goto("/settings");
-  await expect(page.getByText("Development", { exact: true })).toBeVisible();
+  await expect(page.getByText("Development build", { exact: true })).toBeVisible();
 });

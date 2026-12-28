@@ -251,7 +251,22 @@ test("upgrading a populated version 24 database adds overview storage and keeps 
   const rows = (sql) => db.prepare(sql).all().map((row) => ({ ...row }));
   const before = rows("SELECT * FROM users ORDER BY id");
   initialize(db);
-  assert.deepEqual(rows("SELECT * FROM users ORDER BY id"), before.map((row) => ({ ...row, review_done_month: null })));
+  assert.deepEqual(rows("SELECT * FROM users ORDER BY id"), before.map((row) => ({ ...row, review_done_month: null, check_updates: 1, dismissed_version: null })));
   assert.deepEqual(rows("SELECT * FROM dashboard_widgets"), []);
   assert.throws(() => db.exec("INSERT INTO dashboard_widgets (user_id, widget, side, position) VALUES (1, 'budget', 'middle', 0)"), /CHECK/);
+});
+
+test("upgrading a populated version 26 database turns the update check on for every user", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("PRAGMA foreign_keys = OFF");
+  for (const migration of migrations.slice(0, 26)) db.exec(migration.sql);
+  db.exec("PRAGMA user_version = 26; PRAGMA foreign_keys = ON; INSERT INTO users (id, username) VALUES (2, 'second')");
+  const rows = (sql) => db.prepare(sql).all().map((row) => ({ ...row }));
+  const before = rows("SELECT * FROM users ORDER BY id");
+  initialize(db);
+  assert.deepEqual(rows("SELECT * FROM users ORDER BY id"), before.map((row) => ({ ...row, check_updates: 1, dismissed_version: null })));
+  assert.deepEqual(rows("SELECT * FROM update_check"), []);
+  assert.deepEqual(rows("SELECT enabled, next_run_at FROM jobs WHERE key = 'check-updates'"), [{ enabled: 1, next_run_at: null }]);
+  assert.throws(() => db.exec("INSERT INTO update_check (id, checked_at, ok) VALUES (2, 'now', 1)"), /CHECK/);
 });
