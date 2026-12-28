@@ -1025,6 +1025,18 @@ export const migrations = [
       CREATE INDEX holding_snapshot_security ON holding_snapshots(security_id);
     `,
   },
+  {
+    version: 24,
+    sql: `
+      CREATE TABLE forecast_scenarios (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 60),
+        data TEXT NOT NULL CHECK (length(data) BETWEEN 2 AND 8000),
+        UNIQUE (user_id, name)
+      ) STRICT;
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

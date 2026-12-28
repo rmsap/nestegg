@@ -10,6 +10,7 @@ export const mainPages = [
   { href: "/recurring", label: "Recurring" },
   { href: "/goals", label: "Goals" },
   { href: "/investments", label: "Investments" },
+  { href: "/forecast", label: "Forecast" },
 ] as const satisfies readonly Page[];
 
 export const footerPages = [

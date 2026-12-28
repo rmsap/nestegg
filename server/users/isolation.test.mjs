@@ -49,6 +49,9 @@ import { previewRule, saveRule } from "../rules/apply.ts";
 import { deleteRule, orderRules, ruleList, setRuleEnabled } from "../rules/rules.ts";
 import { reportRows, tagRows } from "../reports/reports.ts";
 import { createReport, deleteReport, savedReports, updateReport } from "../reports/saved.ts";
+import { forecastData } from "../forecast/data.ts";
+import { createScenario, deleteScenario, findScenario, renameScenario, saveScenario, scenarios } from "../forecast/scenarios.ts";
+import { emptyScenario } from "../../lib/forecast-scenario.ts";
 import { createUser, deleteUser, userAppearance } from "./users.ts";
 import { removeManualHolding, saveManualHolding } from "../investments/manual.ts";
 import { contributions, holdings, movers, portfolio } from "../investments/queries.ts";
@@ -762,4 +765,27 @@ test("one user's holdings and securities are closed to another", (t) => {
   assert.deepEqual(rows(db, "SELECT account_id FROM holdings"), [{ account_id: mine }]);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM securities"), 1);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM holding_snapshots"), 1);
+});
+
+test("one user's forecast figures and scenarios are closed to another", (t) => {
+  const { db, a, b } = world(t);
+  const today = "2026-12-15";
+  db.prepare("UPDATE accounts SET balance_cents = 7000 WHERE id = ?").run(b.account);
+  const theirs = createScenario(db, b.user, "Bravo plan", emptyScenario());
+
+  const data = forecastData(db, a.user, today);
+  assert.deepEqual([data.cashCents, data.spendingCents, data.goals], [1000, 1000, []]);
+  assert.deepEqual(scenarios(db, a.user), []);
+  const gone = "That scenario is no longer available";
+  for (const id of [theirs, GONE]) {
+    assert.equal(message(() => findScenario(db, a.user, id)), gone);
+    assert.equal(message(() => saveScenario(db, a.user, id, emptyScenario())), gone);
+    assert.equal(message(() => renameScenario(db, a.user, id, "Taken")), gone);
+    assert.equal(message(() => deleteScenario(db, a.user, id)), gone);
+  }
+  assert.deepEqual(scenarios(db, b.user).map((item) => item.name), ["Bravo plan"]);
+
+  createScenario(db, a.user, "Bravo plan", emptyScenario());
+  deleteUser(db, b.user);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM forecast_scenarios"), 1);
 });
