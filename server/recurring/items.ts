@@ -18,8 +18,9 @@ export type ItemView = Item & {
 
 const view = `
   SELECT i.*, COALESCE(i.name, m.name) AS title, m.name AS merchant, COALESCE(a.display_name, a.name) AS account, c.name AS category,
-    COALESCE(p.display_name, p.name) AS pays, p.due_day AS pays_due_day, p.statement_balance_cents AS pays_statement_cents,
-    p.minimum_payment_cents AS pays_minimum_cents
+    COALESCE(p.display_name, p.name) AS pays, COALESCE(p.due_day, p.provider_due_day) AS pays_due_day,
+    COALESCE(p.statement_balance_cents, p.provider_statement_balance_cents) AS pays_statement_cents,
+    COALESCE(p.minimum_payment_cents, p.provider_minimum_payment_cents) AS pays_minimum_cents
   FROM recurring_items i
   JOIN merchants m ON m.id = i.merchant_id AND m.user_id = i.user_id
   JOIN accounts a ON a.id = i.account_id AND a.user_id = i.user_id

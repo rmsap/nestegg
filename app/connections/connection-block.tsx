@@ -34,13 +34,14 @@ export function FixAction({ connection }: { connection: ConnectionRow }) {
     : <form action={syncNow}>{hidden(connection)}<Button type="submit" variant="primary" size="sm">Sync now</Button></form>;
 }
 
-export function ConnectionBlock({ connection, status, providerName, accounts, runs, now }: {
+export function ConnectionBlock({ connection, status, providerName, accounts, runs, now, addsDetails }: {
   connection: ConnectionRow;
   status: ConnectionStatus;
   providerName: string;
   accounts: LinkedAccount[];
   runs: SyncRunRow[];
   now: Date;
+  addsDetails: boolean;
 }) {
   const on = Boolean(connection.enabled);
   const failed = status === "Failed";
@@ -54,6 +55,7 @@ export function ConnectionBlock({ connection, status, providerName, accounts, ru
         ? <>Last synced <span title={dateTime(connection.last_synced_at)}>{ago(connection.last_synced_at, now)}</span></>
         : "Never synced"}</p>
       {failed && <p className="mt-1 text-sm text-danger wrap-anywhere">{connection.last_error ?? "The last sync did not finish."}</p>}
+      {!failed && connection.notices.map((message) => <p key={message} className="mt-1 text-sm text-caution wrap-anywhere">{message}</p>)}
     </div>
     <AccountList accounts={accounts} />
     <div className="flex flex-wrap items-center gap-2">
@@ -63,6 +65,8 @@ export function ConnectionBlock({ connection, status, providerName, accounts, ru
       </form>}
       {!(failed && connection.status === "needs_reauth") &&
         <ButtonLink href={`/connections?reauthorize=${connection.id}`} size="sm">Re-authorize</ButtonLink>}
+      {addsDetails && on && connection.status === "active" && connection.lacks_details &&
+        <ButtonLink href={`/connections?reauthorize=${connection.id}&details=1`} size="sm">Add investment and loan details</ButtonLink>}
       <form action={toggleConnection}>
         {hidden(connection)}
         <input type="hidden" name="enabled" value={on ? "0" : "1"} />

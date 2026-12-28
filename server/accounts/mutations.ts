@@ -92,19 +92,23 @@ export function createAccount(db: DatabaseSync, userId: number, input: NewAccoun
   });
 }
 
+/** setValue without its own transaction, for a caller already inside one. */
+export function stateValue(db: DatabaseSync, userId: number, accountId: number,
+  input: { date: string; valueCents: number | null; replaces?: string | null }, today: string) {
+  const account = manual(db, userId, accountId);
+  const value = checkValue(input.valueCents, input.date, today);
+  keepCurrent(db, account, today);
+  if (input.replaces && input.replaces !== input.date) {
+    db.prepare("DELETE FROM balance_snapshots WHERE account_id = ? AND date = ?").run(accountId, input.replaces);
+  }
+  record(db, accountId, input.date, value);
+  settle(db, userId, account);
+}
+
 /** States what a manual account was worth, or what was owed, on a date. It holds until the next one. */
 export function setValue(db: DatabaseSync, userId: number, accountId: number,
   input: { date: string; valueCents: number | null; replaces?: string | null }, today: string) {
-  writeTransaction(db, () => {
-    const account = manual(db, userId, accountId);
-    const value = checkValue(input.valueCents, input.date, today);
-    keepCurrent(db, account, today);
-    if (input.replaces && input.replaces !== input.date) {
-      db.prepare("DELETE FROM balance_snapshots WHERE account_id = ? AND date = ?").run(accountId, input.replaces);
-    }
-    record(db, accountId, input.date, value);
-    settle(db, userId, account);
-  });
+  writeTransaction(db, () => stateValue(db, userId, accountId, input, today));
 }
 
 export function deleteValue(db: DatabaseSync, userId: number, accountId: number, date: string) {
@@ -176,8 +180,13 @@ export function updateAccount(db: DatabaseSync, userId: number, id: number, inpu
         subtype = CASE WHEN $linked AND $subtype IS provider_subtype THEN NULL ELSE $subtype END,
         credit_limit_cents = CASE WHEN $linked AND $limit IS provider_credit_limit_cents THEN NULL ELSE $limit END,
         notes = $notes, hidden = $hidden, exclude_from_net_worth = $excluded, exclude_transactions = $muted,
-        apr_bps = $apr, minimum_payment_cents = $minimum, planned_payment_cents = $planned, due_day = $due,
-        statement_balance_cents = $statement, statement_date = $statementDate, secured_by_account_id = $secured
+        apr_bps = CASE WHEN $linked AND $apr IS provider_apr_bps THEN NULL ELSE $apr END,
+        minimum_payment_cents = CASE WHEN $linked AND $minimum IS provider_minimum_payment_cents THEN NULL ELSE $minimum END,
+        planned_payment_cents = $planned,
+        due_day = CASE WHEN $linked AND $due IS provider_due_day THEN NULL ELSE $due END,
+        statement_balance_cents = CASE WHEN $linked AND $statement IS provider_statement_balance_cents THEN NULL ELSE $statement END,
+        statement_date = CASE WHEN $linked AND $statementDate IS provider_statement_date THEN NULL ELSE $statementDate END,
+        secured_by_account_id = $secured
       WHERE id = $id AND user_id = $user`).run({
       $id: id, $user: userId, $linked: Number(linked), $name: name, $institution: institution,
       $subtype: validSubtype(account.kind, input.subtype), $limit: money(input.creditLimitCents, "credit limit"), $notes: notes,

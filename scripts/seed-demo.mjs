@@ -8,6 +8,7 @@ import { initialize } from "../server/db/migrations.ts";
 import { runRecurring } from "../server/recurring/run.ts";
 import { seedBalances } from "./demo-balances.mjs";
 import { seedGoals } from "./demo-goals.mjs";
+import { seedHoldings } from "./demo-holdings.mjs";
 import { seedHistory } from "./demo-history.mjs";
 
 const directory = process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data");
@@ -88,6 +89,7 @@ try {
       db.prepare("UPDATE accounts SET balance_as_of = ?").run(today());
       seedBalances(db, today());
       seedGoals(db, ids, today());
+      seedHoldings(db, today());
       backfillUser(db, 1);
     }
     db.exec("COMMIT");

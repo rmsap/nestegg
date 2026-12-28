@@ -3,6 +3,7 @@ import { validSubtype } from "../../lib/accounts.ts";
 import { recordEvent } from "../events.ts";
 import { ensureCategories } from "../categories/defaults.ts";
 import { classifyTransaction } from "../classification/classify.ts";
+import { applyHoldings, applyLiability } from "../investments/store.ts";
 import { allocateGoalFunds } from "../goals/goals.ts";
 import { cleanMerchant } from "../merchants/clean.ts";
 import { resolveMerchant } from "../merchants/resolve.ts";
@@ -14,10 +15,9 @@ import { followParent, reconcileSplit } from "../transactions/splits.ts";
 import { preferences } from "../users/preferences.ts";
 import { providerSettings } from "./provider-settings.ts";
 import { ProviderError } from "./transaction-provider.ts";
-import type { ProviderAccount, ProviderAdapter, ProviderContext, ProviderTransaction } from "./transaction-provider.ts";
+import type { FetchWindow, ProviderAccount, ProviderAdapter, ProviderContext, ProviderNotice, ProviderTransaction } from "./transaction-provider.ts";
 
 type Options = { trigger?: "schedule" | "manual"; jobRunId?: number; now?: Date; request?: typeof fetch };
-type Window = { start: string; end: string };
 
 const DAY = 86_400_000;
 const STALE = 15 * 60_000;
@@ -49,6 +49,7 @@ function begin(db: DatabaseSync, connectionId: number, adapter: ProviderAdapter,
     const window = {
       start: day(new Date((row.last_synced_at ? Date.parse(String(row.last_synced_at)) - Number(row.lookback_days) * DAY : now.getTime() - 730 * DAY))),
       end: day(now),
+      historyStart: day(new Date(now.getTime() - 730 * DAY)),
     };
     const run = db.prepare(`
       INSERT INTO sync_runs (connection_id, job_run_id, started_at, window_start, window_end)
@@ -62,8 +63,8 @@ function begin(db: DatabaseSync, connectionId: number, adapter: ProviderAdapter,
   }
 }
 
-function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId: number, accounts: ProviderAccount[], window: Window,
-  actor: "owner" | "scheduler", now: Date) {
+function apply(db: DatabaseSync, userId: number, connectionId: number, adapter: string, syncRunId: number, accounts: ProviderAccount[], window: FetchWindow,
+  actor: "owner" | "scheduler", now: Date, secrets: string[]) {
   db.exec("BEGIN IMMEDIATE");
   try {
     if (!db.prepare("SELECT 1 FROM sync_runs WHERE id = ? AND status = 'running'").get(syncRunId)) {
@@ -87,14 +88,14 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
       RETURNING id
     `);
     const find = db.prepare(`SELECT id, date, amount_cents, kind, pending, removed_at, original_description, merchant_id,
-      counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date, merchant_locked FROM transactions WHERE account_id = ? AND external_id = ?`);
+      counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date, merchant_locked, activity FROM transactions WHERE account_id = ? AND external_id = ?`);
     const insert = db.prepare(`
       INSERT INTO transactions (date, merchant, original_description, account_id, amount_cents, kind, pending, external_id, first_seen_sync_run_id,
-        counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+        counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date, activity)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
     `);
     const update = db.prepare(`UPDATE transactions SET external_id = ?, date = ?, merchant = ?, original_description = ?, amount_cents = ?, kind = ?, pending = ?,
-      counterparty = ?, provider_category = ?, provider_confidence = ?, provider_merchant_id = ?, authorized_date = ?, removed_at = NULL WHERE id = ?`);
+      counterparty = ?, provider_category = ?, provider_confidence = ?, provider_merchant_id = ?, authorized_date = ?, activity = ?, removed_at = NULL WHERE id = ?`);
     const setMerchant = db.prepare("UPDATE transactions SET merchant_id = ? WHERE id = ?");
     const rules = activeRules(db, userId);
     // What a rule can match on. When one of these changes the rules look at the row again.
@@ -116,7 +117,7 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
       const names: RuleNames = new Map();
       tracked(db, userId, [id, ...parts], "sync", () => {
         update.run(entry.externalId, entry.date, cleanMerchant(entry.description), entry.description, entry.amountCents, entry.kind, Number(entry.pending),
-          entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null, entry.authorizedDate ?? null, id);
+          entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null, entry.authorizedDate ?? null, entry.activity ?? null, id);
         write(id, entry, previous);
         if (parts.length) {
           followParent(db, id, previous.merchant_id as number | null);
@@ -141,7 +142,16 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
       WHERE balance_snapshots.source <> 'manual'
     `);
     let added = 0, updated = 0, removed = 0;
+    const notices = new Map<string, ProviderNotice>();
+    const notice = (item: ProviderNotice) => notices.set(item.part + item.message, item);
+    let seenAccounts = 0;
     for (const account of accounts) {
+      for (const item of account.notices ?? []) notice(item);
+      if (account.supplementary && account.currency !== currency) {
+        notice({ part: "holdings", message: "An account in another currency was left out" });
+        continue;
+      }
+      seenAccounts++;
       if (!account.externalId || account.currency !== currency ||
         (account.balanceCents !== null && !Number.isSafeInteger(account.balanceCents))) {
         throw new SyncError("Invalid provider account or unsupported currency");
@@ -151,6 +161,10 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
         account.balanceCents, account.balanceCents === null ? null : at, connectionId, account.externalId,
         account.institution ?? null, account.lastFour ?? null, validSubtype(account.kind, account.subtype),
         limit(account.creditLimitCents))?.id);
+      if (account.holdings && !applyHoldings(db, userId, accountId, adapter, account.holdings, today)) {
+        notice({ part: "holdings", message: "Some holdings could not be read" });
+      }
+      if (account.liability) applyLiability(db, accountId, account.liability);
       if (account.balanceCents !== null) {
         snapshot.run(accountId, today, account.balanceCents);
         if (account.kind === "bank") allocateGoalFunds(db, userId, accountId);
@@ -180,7 +194,7 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
         if (!existing) {
           const id = Number(insert.get(entry.date, cleanMerchant(entry.description), entry.description, accountId, entry.amountCents, entry.kind, pending,
             entry.externalId, syncRunId, entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null,
-            entry.authorizedDate ?? null)?.id);
+            entry.authorizedDate ?? null, entry.activity ?? null)?.id);
           write(id, entry);
           const names: RuleNames = new Map();
           const ruled = tracked(db, userId, [id], "rule", () => applyRules(db, userId, rules, id, { names, now }), now, names);
@@ -193,7 +207,7 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
             existing.amount_cents !== entry.amountCents || existing.kind !== entry.kind || existing.pending !== pending ||
             existing.counterparty !== (entry.counterparty ?? null) || existing.provider_category !== (entry.category ?? null) ||
             existing.provider_confidence !== (entry.confidence ?? null) || existing.provider_merchant_id !== (entry.merchantId ?? null) ||
-            existing.authorized_date !== (entry.authorizedDate ?? null);
+            existing.authorized_date !== (entry.authorizedDate ?? null) || existing.activity !== (entry.activity ?? null);
           if (changed || existing.removed_at !== null) {
             save(Number(existing.id), entry, existing);
             updated++;
@@ -206,29 +220,41 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
         removed++;
       }
     }
+    const found = [...notices.values()].slice(0, 6).map(({ part, message }) => ({ part, message: redact(message, secrets).slice(0, 200) }));
+    const stored = found.length ? JSON.stringify(found) : null;
+    const before = db.prepare("SELECT notices FROM connections WHERE id = ?").get(connectionId)?.notices ?? null;
     db.prepare(`
-      UPDATE connections SET last_synced_at = ?, status = 'active', last_error = NULL WHERE id = ?
-    `).run(at, connectionId);
+      UPDATE connections SET last_synced_at = ?, status = 'active', last_error = NULL, notices = ? WHERE id = ?
+    `).run(at, stored, connectionId);
+    if (stored && stored !== before) {
+      recordEvent(db, {
+        severity: "warning", type: "sync.partial", actor, userId, connectionId, syncRunId,
+        message: "Some details could not be fetched", detail: { parts: found.map((item) => item.part) },
+      });
+    }
     db.prepare(`
       UPDATE sync_runs SET status = 'ok', finished_at = ?, accounts_seen = ?,
         transactions_added = ?, transactions_updated = ?, transactions_removed = ? WHERE id = ?
-    `).run(at, accounts.length, added, updated, removed, syncRunId);
+    `).run(at, seenAccounts, added, updated, removed, syncRunId);
     recordEvent(db, {
       severity: "info", type: "sync.completed", actor, userId, connectionId, syncRunId,
-      message: "Sync completed", detail: { accounts: accounts.length, added, updated, removed },
+      message: "Sync completed", detail: { accounts: seenAccounts, added, updated, removed },
     });
     db.exec("COMMIT");
-    return { syncRunId, accounts: accounts.length, added, updated, removed };
+    return { syncRunId, accounts: seenAccounts, added, updated, removed };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
 }
 
+const redact = (message: string, secrets: string[]) =>
+  secrets.reduce((text, secret) => secret ? text.split(secret).join("[redacted]") : text, message);
+
 function fail(db: DatabaseSync, userId: number, connectionId: number, syncRunId: number, error: unknown, secrets: string[],
   actor: "owner" | "scheduler", now: Date) {
   const known = error instanceof ProviderError || error instanceof SyncError;
-  const message = known ? secrets.reduce((text, secret) => secret ? text.split(secret).join("[redacted]") : text, error.message) : "Sync failed";
+  const message = known ? redact(error.message, secrets) : "Sync failed";
   const auth = error instanceof ProviderError && error.kind === "auth";
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -275,7 +301,7 @@ export async function syncConnection(db: DatabaseSync, key: Buffer, connectionId
     const ctx: ProviderContext = { settings, request: options.request ?? adapter.transport?.(settings) ?? fetch, now };
     // Complete network work before taking a write lock.
     const accounts = await adapter.fetchAccounts(ctx, credential, window);
-    const result = apply(db, userId, connectionId, syncRunId, accounts, window, actor, now);
+    const result = apply(db, userId, connectionId, adapter.key, syncRunId, accounts, window, actor, now, secrets);
     // Swallows its own errors: the sync has already succeeded.
     refreshRecurring(db, userId, day(now));
     return result;

@@ -10,7 +10,8 @@ export type Liability = {
 /** Every open liability that still owes something. */
 export function liabilities(db: DatabaseSync, userId: number) {
   return db.prepare(`
-    SELECT id, COALESCE(display_name, name) AS name, kind, balance_cents, apr_bps, minimum_payment_cents, planned_payment_cents
+    SELECT id, COALESCE(display_name, name) AS name, kind, balance_cents, COALESCE(apr_bps, provider_apr_bps) AS apr_bps,
+      COALESCE(minimum_payment_cents, provider_minimum_payment_cents) AS minimum_payment_cents, planned_payment_cents
     FROM accounts WHERE user_id = ? AND class = 'liability' AND closed_at IS NULL AND hidden = 0 AND balance_cents > 0
     ORDER BY balance_cents DESC, id
   `).all(userId).map((row) => ({ ...row })) as Liability[];
@@ -27,8 +28,8 @@ export const projectable = (list: Liability[]): Debt[] => list.flatMap((account)
 export function saveDebtTerms(db: DatabaseSync, userId: number, accountId: number, aprBps: number, payment: number) {
   if (!Number.isSafeInteger(aprBps) || aprBps < 0 || aprBps > 100_000) throw new GoalFundingError("Enter a rate from 0 to 1,000 percent.");
   if (!Number.isSafeInteger(payment) || payment <= 0) throw new GoalFundingError("Enter a monthly payment greater than zero.");
-  const changed = db.prepare("UPDATE accounts SET apr_bps = ?, planned_payment_cents = ? WHERE id = ? AND user_id = ? AND class = 'liability'")
-    .run(aprBps, payment, accountId, userId);
+  const changed = db.prepare(`UPDATE accounts SET apr_bps = CASE WHEN ?1 IS provider_apr_bps THEN NULL ELSE ?1 END, planned_payment_cents = ?2
+    WHERE id = ?3 AND user_id = ?4 AND class = 'liability'`).run(aprBps, payment, accountId, userId);
   if (!changed.changes) throw new GoalFundingError("That account could not be found.");
 }
 

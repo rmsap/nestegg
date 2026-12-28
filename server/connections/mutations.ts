@@ -5,7 +5,7 @@ import { providerSettings } from "../imports/provider-settings.ts";
 import type { ConnectStart, ProviderAdapter, ProviderContext } from "../imports/transaction-provider.ts";
 import { decrypt, encrypt, sign, verify } from "../secrets.ts";
 
-type ConnectOptions = { connectionId?: number; now?: Date; request?: typeof fetch };
+type ConnectOptions = { connectionId?: number; details?: boolean; now?: Date; request?: typeof fetch };
 
 const STATE_TTL = 30 * 60_000;
 const EXPIRED = "This link attempt has expired. Start again.";
@@ -112,8 +112,10 @@ export async function beginConnection(db: DatabaseSync, userId: number, key: Buf
   providerOn(db, userId, adapter.key);
   const credential = existing(db, userId, key, adapter, options.connectionId);
   const nonce = randomBytes(16).toString("base64url");
-  const start: ConnectStart = await adapter.beginConnect(context(db, userId, key, adapter, now, options.request, nonce), credential);
-  const body = Buffer.from(JSON.stringify({ n: nonce, p: adapter.key, u: userId, c: options.connectionId ?? null, e: now.getTime() + STATE_TTL })).toString("base64url");
+  const details = Boolean(options.details && adapter.addsDetails && credential !== undefined);
+  const start: ConnectStart = await adapter.beginConnect(context(db, userId, key, adapter, now, options.request, nonce), credential,
+    details ? { details } : undefined);
+  const body = Buffer.from(JSON.stringify({ n: nonce, p: adapter.key, u: userId, c: options.connectionId ?? null, d: details, e: now.getTime() + STATE_TTL })).toString("base64url");
   return { start, state: body + "." + sign(key, "connect-state", body) };
 }
 
@@ -124,7 +126,7 @@ function openState(key: Buffer, userId: number, adapter: ProviderAdapter, state:
     const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     if (claims.p !== adapter.key || claims.u !== userId || typeof claims.n !== "string" || !Number.isFinite(claims.e) || claims.e < now.getTime() ||
       !(claims.c === null || Number.isInteger(claims.c))) throw new Error();
-    return { nonce: claims.n as string, connectionId: claims.c as number | null };
+    return { nonce: claims.n as string, connectionId: claims.c as number | null, details: claims.d === true };
   } catch {
     throw new Error(EXPIRED);
   }
@@ -138,6 +140,9 @@ export async function completeConnection(db: DatabaseSync, userId: number, key: 
   const result = await adapter.completeConnect(context(db, userId, key, adapter, now, options.request, claims.nonce), payload, credential);
   if (repair === undefined) return createConnection(db, userId, key, { provider: adapter.key, label: result.label, credential: result.credential });
   replaceCredential(db, userId, key, repair, result.credential);
+  if (claims.details) {
+    db.prepare("UPDATE connections SET details_requested_at = ? WHERE id = ? AND user_id = ?").run(now.toISOString(), repair, userId);
+  }
   return repair;
 }
 

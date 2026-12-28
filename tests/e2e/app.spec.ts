@@ -198,7 +198,7 @@ test("Demo Bank can connect, sync, pause and disconnect without removing importe
   await dialog.getByRole("option", { name: "Healthy" }).click();
   await dialog.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(dialog).toHaveAccessibleName("Test Credit Union connected");
-  await expect(dialog.getByText(/4 accounts and \d+ transactions? imported/)).toBeVisible();
+  await expect(dialog.getByText(/6 accounts and \d+ transactions? imported/)).toBeVisible();
   await dialog.getByRole("link", { name: "Done" }).click();
   await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByRole("status")).toContainText("Synced:");

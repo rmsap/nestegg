@@ -54,13 +54,13 @@ test("the demo seed is safe to rerun and the sync CLI selects enabled connection
   setConnectionEnabled(db, 1, healthy, true);
   const targeted = run("sync", String(healthy));
   assert.equal(targeted.status, 0, targeted.stderr);
-  assert.match(targeted.stdout, /Healthy: 4 accounts/);
+  assert.match(targeted.stdout, /Healthy: 6 accounts/);
   assert.equal(db.prepare("SELECT COUNT(*) AS total FROM sync_runs WHERE connection_id = ?").get(broken).total, 0);
 
   const all = run("sync");
   assert.equal(all.status, 1);
   assert.match(all.stderr, /Unavailable: The demo bank is unavailable/);
-  assert.match(all.stdout, /Healthy: 4 accounts/);
+  assert.match(all.stdout, /Healthy: 6 accounts/);
 });
 
 test("the password reset CLI reads piped input, names a user when there are several and ends sessions", (t) => {

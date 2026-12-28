@@ -107,6 +107,8 @@ export default async function AccountPage({ params, searchParams }: {
     ["Due day", account.due_day],
     ["Statement balance", amount(account.statement_balance_cents)],
     ["Statement date", account.statement_date && dateWords(account.statement_date)],
+    ["Next payment due", account.next_due_date && dateWords(account.next_due_date)],
+    ["Overdue", account.overdue ? <span key="overdue" className="font-medium text-danger">Yes</span> : null],
     ["Secured by", securedBy && <Link href={`/accounts/${securedBy.id}`}>{securedBy.name}</Link>],
     ["In net worth", account.exclude_from_net_worth || account.closed_at ? "No" : null],
     ["Transactions", <Link key="all" href={transactionsHref(filter)}>{contents.transactions}</Link>],
@@ -132,6 +134,7 @@ export default async function AccountPage({ params, searchParams }: {
         {account.closed_at && <span className="rounded-full border border-line px-2 text-sm text-muted">Closed</span>}
       </div>
       <div className="flex gap-2">
+        {account.kind === "investment" && !account.closed_at && <ButtonLink size="sm" href={`/investments?account=${id}`}>Holdings</ButtonLink>}
         <ButtonLink size="sm" scroll={false} href={href({ edit: "1" })}>Edit</ButtonLink>
         {manual && !account.closed_at && <ButtonLink size="sm" variant="primary" scroll={false} href={href({ value: "1" })}>
           {owed || estimatable(account.kind) ? "Update balance" : "Update value"}

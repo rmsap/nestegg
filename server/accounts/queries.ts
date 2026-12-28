@@ -26,6 +26,8 @@ export type Account = {
   due_day: number | null;
   statement_balance_cents: number | null;
   statement_date: string | null;
+  next_due_date: string | null;
+  overdue: number | null;
   secured_by_account_id: number | null;
   connection_id: number | null;
   connection_label: string | null;
@@ -38,7 +40,11 @@ const columns = `a.id, COALESCE(a.display_name, a.name) AS name, a.name AS provi
   a.subtype, a.provider_subtype, a.class, a.balance_cents, a.balance_as_of, a.institution, a.last_four, a.closed_at, a.notes,
   a.position, a.hidden, a.exclude_from_net_worth, a.exclude_transactions,
   COALESCE(a.credit_limit_cents, a.provider_credit_limit_cents) AS credit_limit_cents,
-  a.apr_bps, a.minimum_payment_cents, a.planned_payment_cents, a.due_day, a.statement_balance_cents, a.statement_date,
+  COALESCE(a.apr_bps, a.provider_apr_bps) AS apr_bps,
+  COALESCE(a.minimum_payment_cents, a.provider_minimum_payment_cents) AS minimum_payment_cents, a.planned_payment_cents,
+  COALESCE(a.due_day, a.provider_due_day) AS due_day,
+  COALESCE(a.statement_balance_cents, a.provider_statement_balance_cents) AS statement_balance_cents,
+  COALESCE(a.statement_date, a.provider_statement_date) AS statement_date, a.next_due_date, a.overdue,
   a.secured_by_account_id, a.connection_id, c.label AS connection_label, c.status AS connection_status,
   c.enabled AS connection_enabled, c.last_synced_at`;
 

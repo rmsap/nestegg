@@ -50,6 +50,8 @@ import { deleteRule, orderRules, ruleList, setRuleEnabled } from "../rules/rules
 import { reportRows, tagRows } from "../reports/reports.ts";
 import { createReport, deleteReport, savedReports, updateReport } from "../reports/saved.ts";
 import { createUser, deleteUser, userAppearance } from "./users.ts";
+import { removeManualHolding, saveManualHolding } from "../investments/manual.ts";
+import { contributions, holdings, movers, portfolio } from "../investments/queries.ts";
 import { bills } from "../recurring/bills.ts";
 import {
   accept, dismiss, end, itemDetail, itemForTransaction, link, linkChoices, monthEntries, restore, saveItem, setSkipped, suggestionCount, summaries,
@@ -722,4 +724,42 @@ test("one user's goals, their history and their debt terms are closed to another
   deleteUser(db, b.user);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM recurring_goals WHERE user_id = ?", b.user), 0);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM goals WHERE user_id = ?", b.user), 0);
+});
+
+test("one user's holdings and securities are closed to another", (t) => {
+  const { db, a, b } = world(t);
+  const today = "2026-11-10";
+  const own = (user) => createAccount(db, user, { name: "Invest", kind: "investment", valueCents: 0 }, today);
+  const mine = own(a.user), theirs = own(b.user);
+  const input = { ticker: "TMF", name: "Total Market Fund", type: "etf", quantity: "2", price: "50", costCents: null };
+  saveManualHolding(db, a.user, { ...input, accountId: mine }, today);
+  saveManualHolding(db, b.user, { ...input, accountId: theirs, quantity: "3" }, today);
+  const securityOf = (accountId) => Number(db.prepare("SELECT security_id AS n FROM holdings WHERE account_id = ?").get(accountId).n);
+  assert.notEqual(securityOf(mine), securityOf(theirs));
+
+  for (const [me, account, value] of [[a.user, mine, 10_000], [b.user, theirs, 15_000]]) {
+    assert.deepEqual(holdings(db, me).map((row) => row.account_id), [account]);
+    const found = portfolio(db, me, { today, start: null, accountId: account === mine ? theirs : mine });
+    assert.deepEqual([found.total, found.holdings.length, found.all.length], [value, 1, 1]);
+    assert.deepEqual(movers(db, me, [mine, theirs]), []);
+    assert.ok(contributions(db, me).every((row) => row.account_id === account));
+  }
+  const before = () => JSON.stringify([rows(db, "SELECT * FROM holdings ORDER BY account_id"), rows(db, "SELECT * FROM securities ORDER BY id"),
+    rows(db, "SELECT id, balance_cents FROM accounts ORDER BY id")]);
+  const snapshot = before();
+  const gone = "This account is no longer available.";
+  for (const id of [theirs, GONE]) {
+    assert.equal(message(() => saveManualHolding(db, a.user, { ...input, accountId: id }, today)), gone);
+    assert.equal(message(() => removeManualHolding(db, a.user, id, securityOf(theirs), today)), gone);
+  }
+  for (const securityId of [securityOf(theirs), GONE]) {
+    assert.equal(message(() => saveManualHolding(db, a.user, { ...input, accountId: mine, securityId }, today)), "That holding is no longer there.");
+    assert.equal(message(() => removeManualHolding(db, a.user, mine, securityId, today)), "That holding is no longer there.");
+  }
+  assert.equal(before(), snapshot);
+
+  deleteUser(db, b.user);
+  assert.deepEqual(rows(db, "SELECT account_id FROM holdings"), [{ account_id: mine }]);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM securities"), 1);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM holding_snapshots"), 1);
 });

@@ -24,9 +24,9 @@ export const dynamic = "force-dynamic";
 type Param = string | string[];
 
 export default async function ConnectionsPage({ searchParams }: {
-  searchParams: Promise<{ added?: Param; add?: Param; provider?: Param; then?: Param; reauthorize?: Param; activity?: Param; notice?: Param; oauth_state_id?: Param }>;
+  searchParams: Promise<{ added?: Param; add?: Param; provider?: Param; then?: Param; reauthorize?: Param; details?: Param; activity?: Param; notice?: Param; oauth_state_id?: Param }>;
 }) {
-  const { added, add, provider: open, then, reauthorize, activity, notice, oauth_state_id: oauth } = await searchParams;
+  const { added, add, provider: open, then, reauthorize, details, activity, notice, oauth_state_id: oauth } = await searchParams;
   const user = await currentUser();
   const db = database();
   const now = new Date();
@@ -74,10 +74,11 @@ export default async function ConnectionsPage({ searchParams }: {
   } else if (typeof reauthorize === "string") {
     const target = all.find((connection) => connection.id === readId(reauthorize));
     const adapter = target && adapters.get(target.provider);
-    if (target && adapter) modal = <Modal title={`Re-authorize ${target.label}`} closeHref="/connections">
+    const wantsDetails = details === "1" && Boolean(adapter?.addsDetails);
+    if (target && adapter) modal = <Modal title={wantsDetails ? "Add investment and loan details" : `Re-authorize ${target.label}`} closeHref="/connections">
       <div className="grid gap-3">
         {inline}
-        <ConnectStep userId={user.id} adapter={adapter} name={nameOf(target.provider) ?? ""} connectionId={target.id} back={{ href: "/connections", label: "Cancel" }} />
+        <ConnectStep userId={user.id} adapter={adapter} name={nameOf(target.provider) ?? ""} connectionId={target.id} details={wantsDetails} back={{ href: "/connections", label: "Cancel" }} />
       </div>
     </Modal>;
   } else if (typeof open === "string") {
@@ -116,7 +117,7 @@ export default async function ConnectionsPage({ searchParams }: {
           </div>}
           <div className="divide-y divide-line">
             {items.map(({ connection, status }) => <ConnectionBlock key={connection.id} connection={connection} status={status} now={now}
-              providerName={nameOf(connection.provider) ?? "Unknown provider"}
+              providerName={nameOf(connection.provider) ?? "Unknown provider"} addsDetails={Boolean(adapters.get(connection.provider)?.addsDetails)}
               accounts={accounts.get(connection.id) ?? []} runs={recentRuns(db, user.id, connection.id)} />)}
           </div>
         </Panel>

@@ -1,17 +1,13 @@
 import { plaidCategory } from "./plaid-categories.ts";
+import { call, cents, invalid, negate, NOT_READY, object, text, type Json } from "./plaid-client.ts";
+import { addDetails, detailProducts, itemProducts } from "./plaid-details.ts";
 import { ProviderError } from "./transaction-provider.ts";
 import type { ProviderAccount, ProviderAdapter, ProviderContext, ProviderTransaction } from "./transaction-provider.ts";
 
-type Json = Record<string, unknown>;
 type Credential = { accessToken: string; itemId: string; institution: string };
 
-const HOSTS: Record<string, string> = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
 const PAGE = 500;
 const MAX_PAGES = 60;
-const AUTH = new Set([
-  "ITEM_LOGIN_REQUIRED", "INVALID_ACCESS_TOKEN", "ITEM_NOT_FOUND", "ACCESS_NOT_GRANTED", "USER_PERMISSION_REVOKED", "INVALID_CREDENTIALS",
-  "INVALID_MFA", "ITEM_LOCKED", "PASSWORD_RESET_REQUIRED", "USER_SETUP_REQUIRED",
-]);
 const KINDS: Record<string, ProviderAccount["kind"]> = { depository: "bank", credit: "credit_card", loan: "loan", investment: "investment", brokerage: "investment" };
 const SUBTYPES: Record<string, string> = {
   checking: "checking", savings: "savings", "money market": "money_market", cd: "cd", "cash management": "checking",
@@ -21,50 +17,8 @@ const SUBTYPES: Record<string, string> = {
 };
 const LOW = new Set(["low", "unknown"]);
 
-const NOT_READY = "Plaid is still preparing this connection's transactions";
-
 // Plaid answers PRODUCT_NOT_READY for a few seconds after a new link.
 export const notReadyRetry = { attempts: 5, delayMs: 3000 };
-
-const invalid = (message: string) => new ProviderError("invalid", message);
-const object = (value: unknown): Json | null => (value && typeof value === "object" && !Array.isArray(value) ? value as Json : null);
-const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
-
-function failure(status: number, body: Json | null) {
-  const type = text(body?.error_type), found = text(body?.error_code);
-  const code = found && /^[A-Z0-9_]{1,64}$/.test(found) ? found : undefined;
-  const said = code ? `Plaid: ${code}` : undefined;
-  if (code === "PRODUCT_NOT_READY") return new ProviderError("unavailable", NOT_READY);
-  if (status === 429 || type === "RATE_LIMIT_EXCEEDED") return new ProviderError("rate_limit", said ?? "Plaid rate limit reached");
-  if (code && AUTH.has(code)) return new ProviderError("auth", said!);
-  if (type === "INSTITUTION_ERROR" || type === "API_ERROR" || status >= 500) return new ProviderError("unavailable", said ?? "Plaid is unavailable");
-  return invalid(said ?? "Plaid rejected the request");
-}
-
-async function call(ctx: ProviderContext, path: string, body: Json): Promise<Json> {
-  const { clientId, secret, environment } = ctx.settings;
-  if (!clientId || !secret || !environment || !HOSTS[environment]) throw invalid("Plaid is not configured");
-  let response: Response;
-  try {
-    response = await ctx.request(HOSTS[environment] + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "PLAID-CLIENT-ID": clientId, "PLAID-SECRET": secret, "Plaid-Version": "2020-09-14" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
-      redirect: "error",
-      cache: "no-store",
-    });
-  } catch {
-    throw new ProviderError("unavailable", "Plaid could not be reached");
-  }
-  let json: Json | null = null;
-  try {
-    json = object(await response.json());
-  } catch {}
-  if (!response.ok) throw failure(response.status, json);
-  if (!json) throw invalid("Plaid returned an unreadable response");
-  return json;
-}
 
 async function firstPage(ctx: ProviderContext, body: Json) {
   for (let left = notReadyRetry.attempts; ; left--) {
@@ -85,16 +39,6 @@ function credentialOf(value: string): Credential {
   } catch {}
   throw invalid("The Plaid credential is not valid");
 }
-
-// Plaid amounts are JSON numbers; formatting to two decimals keeps float arithmetic off the value. Positive is money out.
-function cents(value: unknown) {
-  const match = typeof value === "number" && Number.isFinite(value) ? /^(-?)(\d+)\.(\d{2})$/.exec(value.toFixed(2)) : null;
-  const magnitude = match ? Number(match[2] + match[3]) : NaN;
-  if (!match || !Number.isSafeInteger(magnitude)) throw invalid("Plaid returned an invalid amount");
-  return match[1] ? -magnitude : magnitude;
-}
-
-const negate = (value: number) => (value === 0 ? 0 : -value);
 
 function entry(raw: unknown, kind: ProviderAccount["kind"]): ProviderTransaction {
   const row = object(raw);
@@ -140,6 +84,16 @@ function account(raw: unknown, institution: string): ProviderAccount {
   };
 }
 
+// Products the item already has are not asked for again.
+async function detailConsent(ctx: ProviderContext, accessToken: string) {
+  let held = new Set<string>();
+  try {
+    held = itemProducts((await call(ctx, "/item/get", { access_token: accessToken })).item);
+  } catch {}
+  const wanted = detailProducts.filter((product) => !held.has(product));
+  return { ...(wanted.length ? { additional_consented_products: wanted } : {}), update: { account_selection_enabled: true } };
+}
+
 export const plaid: ProviderAdapter = {
   key: "plaid",
   settings: [
@@ -151,13 +105,27 @@ export const plaid: ProviderAdapter = {
     },
     { name: "redirectUri", label: "OAuth redirect URI", kind: "text", required: false },
   ],
-  async beginConnect(ctx, existingCredential) {
+  addsDetails: true,
+  async beginConnect(ctx, existingCredential, options) {
     const update = existingCredential !== undefined;
-    const response = await call(ctx, "/link/token/create", {
+    const base = {
       client_name: "Nestegg", language: "en", country_codes: ["US"], user: { client_user_id: "nestegg-owner" },
       ...(ctx.settings.redirectUri ? { redirect_uri: ctx.settings.redirectUri } : {}),
-      ...(update ? { access_token: credentialOf(existingCredential).accessToken } : { products: ["transactions"], transactions: { days_requested: 730 } }),
-    });
+    };
+    let response: Json;
+    if (update) {
+      const access_token = credentialOf(existingCredential).accessToken;
+      response = await call(ctx, "/link/token/create", { ...base, access_token, ...(options?.details ? await detailConsent(ctx, access_token) : {}) });
+    } else {
+      const create = { ...base, products: ["transactions"], transactions: { days_requested: 730 } };
+      try {
+        response = await call(ctx, "/link/token/create", { ...create, optional_products: detailProducts });
+      } catch (error) {
+        // A Plaid account without access to the optional products still has to be able to connect a bank.
+        if (!(error instanceof ProviderError) || error.kind !== "invalid") throw error;
+        response = await call(ctx, "/link/token/create", create);
+      }
+    }
     const linkToken = text(response.link_token);
     if (!linkToken) throw invalid("Plaid returned an unreadable response");
     return { kind: "widget", widget: "plaid-link", params: { linkToken, mode: update ? "update" : "create" } };
@@ -178,6 +146,7 @@ export const plaid: ProviderAdapter = {
   async fetchAccounts(ctx, credential, window) {
     const { accessToken, institution } = credentialOf(credential);
     let accounts = new Map<string, ProviderAccount>();
+    let products = new Set<string>();
     const raw: unknown[] = [];
     for (let page = 0, total = 0; ; page++) {
       if (page >= MAX_PAGES) throw invalid("Plaid returned too many pages of transactions");
@@ -188,7 +157,10 @@ export const plaid: ProviderAdapter = {
       const batch = response.transactions, listed = response.accounts;
       total = Number(response.total_transactions);
       if (!Array.isArray(batch) || !Array.isArray(listed) || !Number.isSafeInteger(total) || total < 0) throw invalid("Plaid returned an unreadable response");
-      if (page === 0) accounts = new Map(listed.map((item) => account(item, institution)).map((item) => [item.externalId, item]));
+      if (page === 0) {
+        accounts = new Map(listed.map((item) => account(item, institution)).map((item) => [item.externalId, item]));
+        products = itemProducts(response.item);
+      }
       raw.push(...batch);
       if (raw.length >= total) break;
       if (!batch.length) throw invalid("Plaid returned fewer transactions than it reported");
@@ -202,6 +174,7 @@ export const plaid: ProviderAdapter = {
       seen.add(row.externalId);
       target.transactions.push(row);
     }
+    await addDetails(ctx, accessToken, window, accounts, products, (value) => account(value, institution));
     return [...accounts.values()];
   },
   classifyStored: plaidCategory,
