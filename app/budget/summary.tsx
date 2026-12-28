@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { ProgressBar } from "../../components/ui/progress-bar";
 import { Panel } from "../../components/ui/panel";
 import type { BudgetSection, MonthView } from "../../lib/budget";
 import { money } from "../../lib/finance";
+import type { Planned } from "../../server/goals/planned";
 
 function Bar({ label, section, income, pace }: { label: string; section: BudgetSection; income?: boolean; pace?: number }) {
   const left = section.remaining;
@@ -20,7 +22,7 @@ function Bar({ label, section, income, pace }: { label: string; section: BudgetS
   </div>;
 }
 
-export function Summary({ view, pace }: { view: MonthView; pace?: number }) {
+export function Summary({ view, pace, contributions }: { view: MonthView; pace?: number; contributions: Planned[] }) {
   const over = view.leftToBudget < 0;
   return <Panel aria-label="Summary" className="grid content-start gap-3">
     <div className="text-center">
@@ -35,9 +37,17 @@ export function Summary({ view, pace }: { view: MonthView; pace?: number }) {
       <Bar label="Flexible" section={view.flex.flexible} pace={pace} />
       <Bar label="Non-monthly" section={view.flex.nonMonthly} pace={pace} />
     </> : <Bar label="Expenses" section={view.expense} pace={pace} />}
-    <div className="flex justify-between gap-2 border-t border-line pt-3 text-sm">
-      <span className="font-medium">Goal contributions</span>
-      <span className="tabular-nums">{money(view.goals)}</span>
-    </div>
+    <section aria-label="Contributions" className="border-t border-line pt-3 text-sm">
+      <div className="flex justify-between gap-2">
+        <span className="font-medium">Contributions</span>
+        <span className="tabular-nums">{money(view.goals)}</span>
+      </div>
+      {contributions.length > 0 && <ul className="mt-1">
+        {contributions.map((item) => <li key={item.href} className="flex justify-between gap-2">
+          <Link href={item.href} className="min-w-0 truncate text-muted hover:underline pointer-coarse:min-h-11">{item.name}</Link>
+          <span className="shrink-0 text-muted tabular-nums">{item.inCategory ? "In a category" : money(item.cents)}</span>
+        </li>)}
+      </ul>}
+    </section>
   </Panel>;
 }

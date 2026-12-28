@@ -7,6 +7,7 @@ import { backfillUser } from "../server/classification/backfill.ts";
 import { initialize } from "../server/db/migrations.ts";
 import { runRecurring } from "../server/recurring/run.ts";
 import { seedBalances } from "./demo-balances.mjs";
+import { seedGoals } from "./demo-goals.mjs";
 import { seedHistory } from "./demo-history.mjs";
 
 const directory = process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data");
@@ -48,7 +49,9 @@ try {
           (1, 1, 'Everyday checking', 'bank', 'checking', 'asset', 485000),
           (2, 1, 'High-yield savings', 'bank', 'savings', 'asset', 1645000),
           (3, 1, 'Rewards card', 'credit_card', 'credit_card', 'liability', 245000),
-          (4, 1, 'Manual investment account', 'investment', 'brokerage', 'asset', 2400000),
+          (4, 1, 'Manual investment account', 'investment', 'brokerage', 'asset', 600000),
+          (8, 1, 'Retirement account', 'investment', 'roth_ira', 'asset', 1200000),
+          (9, 1, 'Education account', 'investment', 'college_529', 'asset', 600000),
           (5, 1, 'Maple Court house', 'property', 'primary_home', 'asset', 42500000),
           (6, 1, 'Hatchback', 'vehicle', 'car', 'asset', 1850000),
           (7, 1, 'Home loan', 'loan', 'mortgage', 'liability', 29800000);
@@ -84,6 +87,7 @@ try {
       seedHistory(db, ids, today(), "2026-11");
       db.prepare("UPDATE accounts SET balance_as_of = ?").run(today());
       seedBalances(db, today());
+      seedGoals(db, ids, today());
       backfillUser(db, 1);
     }
     db.exec("COMMIT");

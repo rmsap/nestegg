@@ -1,4 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
+import { today } from "../../lib/dates.ts";
+import { keepCategoryHistory } from "../goals/recurring.ts";
 
 import { tracked } from "../transactions/changes.ts";
 import { ensureMonth } from "./plan.ts";
@@ -144,6 +146,7 @@ export function removeCategory(db: DatabaseSync, userId: number, categoryId: num
     } else if (used.get({ $category: categoryId, $user: userId })) {
       const moved = db.prepare(`SELECT id FROM transactions WHERE category_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)`)
         .all(categoryId, userId).map((row) => Number(row.id));
+      keepCategoryHistory(db, userId, categoryId, today());
       tracked(db, userId, moved, "user", () => db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'user'
         WHERE id IN (SELECT value FROM json_each(?))`).run(replacement, JSON.stringify(moved)));
       db.prepare("UPDATE merchants SET default_category_id = ? WHERE default_category_id = ? AND user_id = ?").run(replacement, categoryId, userId);

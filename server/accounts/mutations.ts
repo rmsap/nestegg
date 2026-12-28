@@ -1,8 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import { classOf, isAccountKind, securable, validSubtype, type AccountKind } from "../../lib/accounts.ts";
+import { today } from "../../lib/dates.ts";
 import { isDate } from "../../lib/transaction-filters.ts";
 import { recordEvent } from "../events.ts";
 import { allocateGoalFunds } from "../goals/goals.ts";
+import { keepAccountHistory } from "../goals/recurring.ts";
 import { releasePurchase } from "../goals/spending.ts";
 import { writeTransaction } from "../transactions/store.ts";
 
@@ -213,6 +215,7 @@ export function deleteAccount(db: DatabaseSync, userId: number, id: number, conf
     const rows = db.prepare("SELECT id, removed_at FROM transactions WHERE account_id = ?").all(id);
     const count = rows.filter((row) => row.removed_at === null).length;
     if (confirmed !== count) throw new AccountError(`Type ${count} to confirm.`);
+    keepAccountHistory(db, userId, id, today());
     for (const row of rows) releasePurchase(db, userId, Number(row.id));
     db.prepare("DELETE FROM transactions WHERE account_id = ?").run(id);
     db.prepare("UPDATE goals SET account_id = NULL WHERE account_id = ? AND user_id = ?").run(id, userId);

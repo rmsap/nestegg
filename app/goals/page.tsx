@@ -1,73 +1,40 @@
-import { Plus, Target } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PageHeading } from "../../components/page-heading";
 import { ButtonLink } from "../../components/ui/button";
-import { EmptyState } from "../../components/ui/empty-state";
-import { Field } from "../../components/ui/field";
-import { Modal } from "../../components/ui/modal";
-import { Panel } from "../../components/ui/panel";
-import { readId } from "../../lib/forms";
+import { today } from "../../lib/dates";
 import { database } from "../../server/db/connection";
-import { fundingAccounts, listGoals } from "../../server/goals/goals";
 import { currentUser } from "../../server/session";
-import { createGoal } from "./actions";
-import { AccountReservations, CashBufferDialog, CloseGoalDialog, EditGoalDialog, FundingAccountField, FundingNotice, GoalCard, GoalDialog, GoalTypeField, ReleaseFundsDialog } from "./goal-funding";
+import { PayDown } from "./pay-down";
+import { RecurringTab } from "./recurring-tab";
+import { SaveUp } from "./save-up";
 
 export const dynamic = "force-dynamic";
 
+type Value = string | string[] | undefined;
+
 export default async function GoalsPage({ searchParams }: {
-  searchParams: Promise<{ add?: string; edit?: string; goal?: string; buffer?: string; notice?: string | string[] }>;
+  searchParams: Promise<Record<"tab" | "add" | "edit" | "goal" | "buffer" | "notice" | "strategy" | "extra" | "once", Value>>;
 }) {
-  const { add, edit, goal, buffer, notice: message } = await searchParams;
-  const notice = typeof message === "string" ? message : undefined;
+  const params = await searchParams;
+  const one = (value: Value) => typeof value === "string" ? value : undefined;
+  const tab = params.tab === "recurring" || params.tab === "paydown" ? params.tab : "save";
   const user = await currentUser();
-  const db = database();
-  const goals = listGoals(db, user.id);
-  const accounts = fundingAccounts(db, user.id);
-  const hasBankAccounts = accounts.some(({ eligible }) => eligible);
-  const selectedGoal = goals.find(({ id }) => id === readId(goal ?? null));
-  const bufferAccount = accounts.find(({ id, eligible }) => eligible && id === readId(buffer ?? null));
-  let fundingDialog = null;
-  if (add === "1") {
-    fundingDialog = hasBankAccounts
-      ? <GoalDialog title="New savings goal" action={createGoal} submit="Create goal" notice={notice}>
-        <Field label="Goal name"><input name="name" maxLength={60} required /></Field>
-        <Field label="Target amount">
-          <input name="target" type="number" min="0.01" max="1000000" step="0.01" required />
-        </Field>
-        <FundingAccountField accounts={accounts} />
-        <GoalTypeField />
-      </GoalDialog>
-      : <Modal title="New savings goal" closeHref="/goals">
-        <div className="grid justify-items-start gap-3">
-          <p>Connect a bank account to fund your goal.</p>
-          <ButtonLink href="/connections" variant="primary">Go to Connections</ButtonLink>
-        </div>
-      </Modal>;
-  } else if (selectedGoal && edit === "settings") {
-    fundingDialog = <EditGoalDialog goal={selectedGoal} accounts={accounts} notice={notice} />;
-  } else if (selectedGoal && edit === "release") {
-    fundingDialog = <ReleaseFundsDialog goal={selectedGoal} account={accounts.find(({ id }) => id === selectedGoal.account_id)} notice={notice} />;
-  } else if (selectedGoal && edit === "close") {
-    fundingDialog = <CloseGoalDialog goal={selectedGoal} notice={notice} />;
-  } else if (bufferAccount) {
-    fundingDialog = <CashBufferDialog account={bufferAccount} notice={notice} />;
-  }
+  const shared = { db: database(), userId: user.id, today: today(), notice: one(params.notice) };
+  const label = tab === "recurring" ? "New recurring goal" : "New goal";
 
   return <>
-    <PageHeading title="Goals" action={
-      <ButtonLink href="/goals?add=1" variant="primary" size="sm" className="size-9 justify-center pointer-coarse:size-11" aria-label="New goal" title="New goal">
+    <PageHeading title="Goals" tabs={[
+      { href: "/goals", label: "Save up", current: tab === "save" },
+      { href: "/goals?tab=recurring", label: "Recurring", current: tab === "recurring" },
+      { href: "/goals?tab=paydown", label: "Pay down", current: tab === "paydown" },
+    ]} action={tab !== "paydown" &&
+      <ButtonLink href={tab === "recurring" ? "/goals?tab=recurring&add=1" : "/goals?add=1"} variant="primary" size="sm"
+        className="size-9 justify-center pointer-coarse:size-11" aria-label={label} title={label}>
         <Plus size={20} aria-hidden="true" />
       </ButtonLink>
     } />
-    {!fundingDialog && <FundingNotice notice={notice} />}
-    {accounts.length > 0 && <Panel heading="Bank account funding" className="mb-4">
-      <p className="mb-2 text-sm text-muted">Available funds are split evenly among the unfinished goals on each account.</p>
-      {accounts.map((account) => <AccountReservations key={account.id} account={account} />)}
-    </Panel>}
-    {goals.length === 0 ? <Panel><EmptyState title="No savings goals yet." icon={Target} /></Panel>
-    : <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,195px),1fr))] gap-3.5">
-      {goals.map((item) => <GoalCard key={item.id} goal={item} account={accounts.find(({ id }) => id === item.account_id)} />)}
-    </div>}
-    {fundingDialog}
+    {tab === "save" && <SaveUp {...shared} add={one(params.add)} edit={one(params.edit)} goal={one(params.goal)} buffer={one(params.buffer)} />}
+    {tab === "recurring" && <RecurringTab {...shared} add={one(params.add)} />}
+    {tab === "paydown" && <PayDown {...shared} strategy={one(params.strategy)} extra={one(params.extra)} once={one(params.once)} />}
   </>;
 }
