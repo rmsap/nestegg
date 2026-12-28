@@ -11,7 +11,7 @@ import { database } from "../../server/db/connection";
 import { AccountError, claimUser, setUserAppearance } from "../../server/users/users";
 
 function settings(message: string): never {
-  redirect("/settings?" + new URLSearchParams({ notice: message }).toString());
+  redirect("/settings/sign-in?" + new URLSearchParams({ notice: message }).toString());
 }
 
 function text(form: FormData, name: string) {

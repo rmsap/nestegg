@@ -63,6 +63,40 @@ test("upgrading a version 7 database preserves ids and links provider accounts",
   assert.deepEqual(rows("PRAGMA foreign_key_check"), []);
 });
 
+test("upgrading a populated version 14 database keeps every row and marks chosen categories as the user's", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("PRAGMA foreign_keys = OFF");
+  for (const migration of migrations.slice(0, 14)) db.exec(migration.sql);
+  db.exec("PRAGMA user_version = 14; PRAGMA foreign_keys = ON");
+  db.exec(`
+    INSERT INTO categories (id, user_id, name, color) VALUES (4, 1, 'Food', '#112233');
+    INSERT INTO categories (id, user_id, name, color, parent_id) VALUES (9, 1, 'Groceries', '#445566', 4);
+    INSERT INTO accounts (id, user_id, name, kind, class) VALUES (1, 1, 'Checking', 'bank', 'asset');
+    INSERT INTO transactions (id, date, merchant, account_id, amount_cents, category_id, kind, reviewed, memo, external_id, provider_category) VALUES
+      (10, '2026-11-01', 'MARKET 55', 1, -900, 9, 'expense', 1, 'Weekly shop', 'a', 'FOOD'),
+      (11, '2026-11-02', 'Payroll', 1, 5000, NULL, 'income', 0, NULL, NULL, NULL);
+  `);
+  initialize(db);
+  const rows = (sql) => db.prepare(sql).all().map((row) => ({ ...row }));
+  assert.deepEqual(rows("SELECT id, name, color, parent_id, type, system_key, icon, position, disabled, exclude_from_budget FROM categories ORDER BY id"), [
+    { id: 4, name: "Food", color: "#112233", parent_id: null, type: "expense", system_key: null, icon: "tag", position: 4, disabled: 0, exclude_from_budget: 0 },
+    { id: 9, name: "Groceries", color: "#445566", parent_id: 4, type: "expense", system_key: null, icon: "tag", position: 9, disabled: 0, exclude_from_budget: 0 },
+  ]);
+  assert.deepEqual(rows(`SELECT id, merchant, original_description, category_id, category_source, memo, reviewed, external_id, provider_category,
+    hidden, source, merchant_id, split_parent_id FROM transactions ORDER BY id`), [
+    { id: 10, merchant: "MARKET 55", original_description: "MARKET 55", category_id: 9, category_source: "user", memo: "Weekly shop", reviewed: 1,
+      external_id: "a", provider_category: "FOOD", hidden: 0, source: "sync", merchant_id: null, split_parent_id: null },
+    { id: 11, merchant: "Payroll", original_description: "Payroll", category_id: null, category_source: null, memo: null, reviewed: 0,
+      external_id: null, provider_category: null, hidden: 0, source: "sync", merchant_id: null, split_parent_id: null },
+  ]);
+  assert.deepEqual(rows("SELECT id, user_id, type, category_name, merchant FROM ledger ORDER BY id"), [
+    { id: 10, user_id: 1, type: "expense", category_name: "Groceries", merchant: "MARKET 55" },
+    { id: 11, user_id: 1, type: "income", category_name: null, merchant: "Payroll" },
+  ]);
+  assert.deepEqual(rows("PRAGMA foreign_key_check"), []);
+});
+
 test("foreign keys are enforced after initialize", (t) => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());

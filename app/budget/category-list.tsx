@@ -19,7 +19,7 @@ export function CategoryList({ list, month }: { list: Category[]; month: string 
       depth={depth} budget={budgets.get(category.id)!}
       parentChoices={hierarchy.filter((item) => item.category.id !== category.id && !item.ancestors.includes(category.id))
         .map((item) => ({ id: item.category.id, name: item.label }))}
-      replacements={list.filter((item) => item.id !== category.id).map(({ id, name }) => ({ id, name }))}
+      replacements={list.filter((item) => item.id !== category.id && !item.disabled).map(({ id, name }) => ({ id, name }))}
       hasChildren={hierarchy.some((item) => item.ancestors.includes(category.id))} />)}
   </Panel>;
 }

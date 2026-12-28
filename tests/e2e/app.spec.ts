@@ -89,7 +89,7 @@ test("inline review saves a memo that remains collapsed until opened", async ({ 
   await page.getByRole("combobox", { name: "Category", exact: true }).last().selectOption({ label: "Transport" });
   const memoText = "Travel supplies purchased during the November trip";
   await page.getByRole("textbox", { name: "Memo (optional)" }).fill(memoText);
-  await page.getByRole("button", { name: "Categorize" }).click();
+  await page.getByRole("button", { name: "Categorize", exact: true }).click();
   await expect(review).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("button", { name: "Category for Northline Outfitters, currently Transport" })).toBeVisible();
@@ -128,14 +128,14 @@ test("budget categories can be added, edited and deleted with transaction reassi
   await page.reload();
   await expect(page.getByLabel("Test subscriptions color")).toHaveValue("#336699");
 
-  await page.getByLabel("Options for Housing").click();
+  await page.getByLabel("Options for Other essentials").click();
   await page.locator("summary:visible").filter({ hasText: /^Delete category$/ }).click();
   await page.getByRole("combobox", { name: "Move transactions to" }).selectOption({ label: "Test subscriptions" });
   await page.getByRole("button", { name: "Delete category" }).click();
   await expect(status).toHaveText("Category deleted.");
-  await expect(page.getByRole("heading", { name: "Housing", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Other essentials", exact: true })).toHaveCount(0);
   await page.goto("/transactions");
-  const rent = page.getByRole("button", { name: "Category for Monthly rent, currently Test subscriptions" });
+  const rent = page.getByRole("button", { name: "Category for Utilities and insurance, currently Test subscriptions" });
   await expect(rent).toBeVisible();
   await expect(rent).toHaveCSS("font-weight", "700");
   await expect(rent).toHaveCSS("--theme-primary", "#336699");

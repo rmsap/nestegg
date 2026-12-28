@@ -151,8 +151,8 @@ test("a repeat sync is idempotent and preserves the user's category and review",
   const first = await sync();
   assert.deepEqual([first.accounts, first.added, first.updated, first.removed], [1, 3, 0, 0]);
   assert.equal(postedSpending(), 500);
-  db.exec("INSERT INTO categories (id, user_id, name) VALUES (1, 1, 'Groceries')");
-  db.exec("UPDATE transactions SET category_id = 1, reviewed = 1 WHERE external_id = 'purchase-1'");
+  db.exec("INSERT INTO categories (id, user_id, name) VALUES (1000, 1, 'Mine')");
+  db.exec("UPDATE transactions SET category_id = 1000, category_source = 'user', reviewed = 1 WHERE external_id = 'purchase-1'");
   purchase.pending = false;
   purchase.date = "2026-11-09";
   purchase.amountCents = -2599;
@@ -164,7 +164,7 @@ test("a repeat sync is idempotent and preserves the user's category and review",
   assert.equal(count("transactions"), 3);
   assert.equal(postedSpending(), 3099);
   assert.deepEqual(one("SELECT date, pending, category_id, reviewed FROM transactions WHERE external_id = 'purchase-1'"),
-    { date: "2026-11-09", pending: 0, category_id: 1, reviewed: 1 });
+    { date: "2026-11-09", pending: 0, category_id: 1000, reviewed: 1 });
 
   purchase.pending = true;
   await sync();

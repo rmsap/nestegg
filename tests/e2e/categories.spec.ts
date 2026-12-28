@@ -32,7 +32,8 @@ test("categories can be grouped, filtered by parent and returned to the top leve
   await expect(page.getByText("Market pantry order", { exact: true })).toBeVisible();
   await expect(page.getByText("Metro transit", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /^Category for Market pantry order/ }).click();
-  await expect(page.getByRole("list", { name: "Categories" }).getByRole("button", { name: "Necessary / Groceries", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Categories" }).getByRole("button", { name: "Groceries", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Categories" }).getByText("Necessary", { exact: true }).first()).toBeVisible();
 
   await page.goto("/budget");
   await page.getByLabel("Options for Necessary").click();

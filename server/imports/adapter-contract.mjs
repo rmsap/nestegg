@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { systemKeys } from "../categories/defaults.ts";
 import { createConnection, setConnectionEnabled } from "../connections/mutations.ts";
 import { initialize } from "../db/migrations.ts";
 import { setProviderSettings } from "./provider-settings.ts";
@@ -72,6 +73,7 @@ export function checkAdapter(test, assert, { adapter, settings, request, payload
         assert.ok(Number.isSafeInteger(entry.amountCents));
         assert.ok(TXN_KINDS.includes(entry.kind));
         assert.equal(typeof entry.pending, "boolean");
+        if (entry.categoryKey !== undefined) assert.ok(systemKeys.has(entry.categoryKey), entry.categoryKey);
         if (entry.replaces !== undefined) assert.ok(typeof entry.replaces === "string" && entry.replaces.length > 0 && entry.replaces !== entry.externalId);
       }
     }

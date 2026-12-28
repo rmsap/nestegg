@@ -1,6 +1,7 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "../../components/ui/button";
 import { Field } from "../../components/ui/field";
@@ -102,7 +103,7 @@ export function CategoryRow({ category, month, depth, budget, parentChoices, rep
               {parentChoices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </Field>
-          <details>
+          {category.system_key ? <Link href={`/settings/categories?edit=${category.id}`} className="text-sm">Manage in settings</Link> : <details>
             <summary className="cursor-pointer text-sm text-danger">Delete category</summary>
             <div className="mt-2 grid gap-2">
               <p className="text-sm">Delete {category.name} and its budgets for all months?</p>
@@ -120,7 +121,7 @@ export function CategoryRow({ category, month, depth, budget, parentChoices, rep
                 <Button type="submit" variant="danger">Delete category</Button>
               </form>}
             </div>
-          </details>
+          </details>}
         </div>
       </details>
     </div>

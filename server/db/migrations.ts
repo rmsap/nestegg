@@ -585,6 +585,76 @@ export const migrations = [
       ) STRICT;
     `,
   },
+  {
+    version: 15,
+    // A later rebuild of transactions, accounts, categories or merchants must drop the ledger view and create it again.
+    sql: `
+      ALTER TABLE categories ADD COLUMN type TEXT NOT NULL DEFAULT 'expense' CHECK (type IN ('income', 'expense', 'transfer'));
+      ALTER TABLE categories ADD COLUMN system_key TEXT CHECK (length(system_key) BETWEEN 1 AND 40);
+      ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT 'tag' CHECK (length(icon) BETWEEN 1 AND 30);
+      ALTER TABLE categories ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE categories ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0,1));
+      ALTER TABLE categories ADD COLUMN exclude_from_budget INTEGER NOT NULL DEFAULT 0 CHECK (exclude_from_budget IN (0,1));
+      UPDATE categories SET position = id;
+      CREATE UNIQUE INDEX category_system_key ON categories(user_id, system_key) WHERE system_key IS NOT NULL;
+      CREATE TRIGGER category_type_insert BEFORE INSERT ON categories
+      WHEN NEW.parent_id IS NOT NULL
+      BEGIN
+        SELECT RAISE(ABORT, 'Category type differs from its parent') WHERE EXISTS (
+          SELECT 1 FROM categories WHERE id = NEW.parent_id AND type <> NEW.type
+        );
+      END;
+      CREATE TRIGGER category_type_update BEFORE UPDATE OF parent_id, type ON categories
+      BEGIN
+        SELECT RAISE(ABORT, 'Category type differs from its parent') WHERE EXISTS (
+          SELECT 1 FROM categories WHERE id = NEW.parent_id AND type <> NEW.type
+        ) OR EXISTS (SELECT 1 FROM categories WHERE parent_id = NEW.id AND type <> NEW.type);
+      END;
+
+      CREATE TABLE merchants (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 80),
+        default_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+        detect_recurring INTEGER NOT NULL DEFAULT 1 CHECK (detect_recurring IN (0,1)),
+        UNIQUE (user_id, name)
+      ) STRICT;
+      CREATE TABLE merchant_aliases (
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        match_key TEXT NOT NULL CHECK (length(match_key) > 0),
+        merchant_id INTEGER NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+        PRIMARY KEY (user_id, match_key)
+      ) STRICT;
+      CREATE INDEX merchant_alias_merchant ON merchant_aliases(merchant_id);
+
+      ALTER TABLE transactions ADD COLUMN merchant_id INTEGER REFERENCES merchants(id) ON DELETE SET NULL;
+      ALTER TABLE transactions ADD COLUMN original_description TEXT;
+      ALTER TABLE transactions ADD COLUMN category_source TEXT CHECK (category_source IN ('provider', 'merchant', 'rule', 'user'));
+      ALTER TABLE transactions ADD COLUMN provider_confidence TEXT;
+      ALTER TABLE transactions ADD COLUMN provider_merchant_id TEXT;
+      ALTER TABLE transactions ADD COLUMN authorized_date TEXT;
+      ALTER TABLE transactions ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0,1));
+      ALTER TABLE transactions ADD COLUMN split_parent_id INTEGER REFERENCES transactions(id) ON DELETE CASCADE;
+      ALTER TABLE transactions ADD COLUMN source TEXT NOT NULL DEFAULT 'sync' CHECK (source IN ('sync', 'manual', 'import'));
+      UPDATE transactions SET original_description = merchant;
+      UPDATE transactions SET category_source = 'user' WHERE category_id IS NOT NULL;
+      CREATE INDEX transaction_merchant ON transactions(merchant_id);
+      CREATE INDEX transaction_split_parent ON transactions(split_parent_id) WHERE split_parent_id IS NOT NULL;
+
+      CREATE VIEW ledger AS
+      SELECT t.id, a.user_id, t.date, t.authorized_date, t.amount_cents, t.kind, COALESCE(c.type, t.kind) AS type,
+        t.account_id, a.name AS account_name, a.kind AS account_kind, a.class AS account_class, a.currency,
+        c.id AS category_id, c.name AS category_name,
+        m.id AS merchant_id, COALESCE(m.name, t.merchant) AS merchant, t.original_description, t.category_source,
+        t.pending, t.hidden, t.reviewed, t.memo, t.split_parent_id, t.source
+      FROM transactions t
+      JOIN accounts a ON a.id = t.account_id
+      LEFT JOIN categories c ON c.id = t.category_id AND c.user_id = a.user_id
+      LEFT JOIN merchants m ON m.id = t.merchant_id AND m.user_id = a.user_id
+      WHERE t.removed_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM transactions s WHERE s.split_parent_id = t.id AND s.removed_at IS NULL);
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

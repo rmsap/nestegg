@@ -19,6 +19,12 @@ import { syncConnection } from "../imports/sync.ts";
 import { syncDueConnections } from "../schedule/sync-job.ts";
 import { decrypt } from "../secrets.ts";
 import { transactions } from "../transactions/queries.ts";
+import { categoryList, createCategory, editCategory, moveCategory } from "../categories/categories.ts";
+import { addDefaultCategories, missingDefaults } from "../categories/defaults.ts";
+import { backfillUser } from "../classification/backfill.ts";
+import { classifyTransaction } from "../classification/classify.ts";
+import { findMerchant, editMerchant, merchantList, merchantUsage, mergeMerchants } from "../merchants/merchants.ts";
+import { resolveMerchant } from "../merchants/resolve.ts";
 import { saveReview } from "../transactions/mutations.ts";
 import { createUser, userAppearance } from "./users.ts";
 
@@ -34,6 +40,8 @@ let next = 0;
 function addUser(db) {
   const id = createUser(db, { username: "user" + ++next, password: "correct horse battery" });
   db.prepare("DELETE FROM events WHERE user_id = ? AND type = 'user.created'").run(id);
+  // These cases count categories exactly, so they start without the defaults.
+  db.prepare("DELETE FROM categories WHERE user_id = ?").run(id);
   return id;
 }
 const message = (work) => {
@@ -117,7 +125,8 @@ test("every read returns only the asking user's rows", (t) => {
       me === a ? [[a.category, "Alpha Food", 5000, 700, 1]] : [[b.category, "Bravo Food", 5000, 700, 1]]);
     assert.equal(budgetIncome(db, me.user, MONTH), me.income);
     assert.equal(budgetIncome(db, me.user, "2026-09"), 0);
-    assert.equal(uncategorizedSpending(db, me.user, MONTH), 300);
+    // A row pointing at someone else's category counts as uncategorized, as the list shows it.
+    assert.equal(uncategorizedSpending(db, me.user, MONTH), me === b ? 5300 : 300);
     const listed = transactions(db, me.user, MONTH);
     assert.ok(listed.every((item) => item.merchant.startsWith(me.tag) || item.merchant === "Stray"));
     assert.equal(listed.some((item) => item.id === other.transaction), false);
@@ -331,4 +340,48 @@ test("one user's signed-in devices are invisible to and untouchable by another",
   assert.deepEqual(sessionList(db, first, T0).map((session) => session.device), ["My laptop"]);
   assert.equal(revokeSession(db, first, theirs.id), false);
   assert.equal(findSession(db, theirs.token, T0).userId, second);
+});
+
+test("categories and merchants of one user are invisible to and unchangeable by another", (t) => {
+  const { db, a, b } = world(t);
+  const merchant = (who, name) => {
+    const made = resolveMerchant(db, who.user, { description: name });
+    db.prepare("UPDATE transactions SET merchant_id = ? WHERE id = ?").run(made, who.transaction);
+    return made;
+  };
+  const mine = merchant(a, "Shared Name"), theirs = merchant(b, "Shared Name");
+  const other = resolveMerchant(db, b.user, { description: "Second Shop" });
+  assert.notEqual(mine, theirs);
+  assert.deepEqual(categoryList(db, a.user).map((item) => item.id), [a.category]);
+  assert.deepEqual(categoryList(db, GONE), []);
+  assert.deepEqual(merchantList(db, a.user).map((item) => [item.id, item.count, item.total_cents]), [[mine, 1, -700]]);
+  assert.deepEqual(merchantList(db, GONE), []);
+  assert.equal(findMerchant(db, a.user, theirs), undefined);
+  assert.deepEqual(merchantUsage(db, a.user, theirs), { transactions: 0, open: 0, aliases: 0 });
+  assert.equal(missingDefaults(db, a.user).length, missingDefaults(db, b.user).length);
+
+  const state = () => owned(db, b.user) + JSON.stringify([
+    rows(db, "SELECT * FROM merchants WHERE user_id = ? ORDER BY id", b.user), rows(db, "SELECT * FROM merchant_aliases WHERE user_id = ? ORDER BY match_key", b.user),
+  ]);
+  const before = state();
+  const values = { name: "Hijack", icon: "tag", color: "#aa5500", parentId: null };
+  for (const id of [b.category, GONE]) {
+    assert.match(message(() => editCategory(db, a.user, id, { ...values, disabled: true, excludeFromBudget: true })), /no longer available/);
+    assert.equal(moveCategory(db, a.user, id, "up"), false);
+  }
+  assert.match(message(() => createCategory(db, a.user, "expense", { ...values, parentId: b.category })), /your categories/);
+  assert.match(message(() => editCategory(db, a.user, a.category, { ...values, parentId: b.category, disabled: false, excludeFromBudget: false })), /your categories/);
+  for (const id of [theirs, GONE]) {
+    assert.match(message(() => editMerchant(db, a.user, id, { name: "Hijack", categoryId: a.category, applyToExisting: true })), /no longer available/);
+    assert.match(message(() => mergeMerchants(db, a.user, id, mine)), /no longer available/);
+    assert.match(message(() => mergeMerchants(db, a.user, mine, id)), /no longer available/);
+  }
+  assert.match(message(() => editMerchant(db, a.user, mine, { name: "Shared Name", categoryId: b.category, applyToExisting: true })), /your categories/);
+  assert.equal(classifyTransaction(db, a.user, b.loose, { categoryKey: "groceries" }), false);
+  assert.equal(removeCategory(db, a.user, a.category, b.category), "replacement-required");
+  editMerchant(db, a.user, mine, { name: "Renamed", categoryId: a.category, applyToExisting: true });
+  addDefaultCategories(db, a.user);
+  backfillUser(db, a.user);
+  assert.equal(state(), before);
+  assert.ok(other);
 });

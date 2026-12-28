@@ -9,6 +9,14 @@ export type ProviderTransaction = {
   // The provider's own merchant name and category guess, stored verbatim.
   counterparty?: string;
   category?: string;
+  // The category the provider's guess stands for, as a default category's system key.
+  categoryKey?: string;
+  // The provider is unsure of its guess, so the row is left for review.
+  lowConfidence?: boolean;
+  confidence?: string;
+  // The provider's stable id for the merchant.
+  merchantId?: string;
+  authorizedDate?: string;
   // The external id of an earlier pending row of the same account that this row supersedes.
   replaces?: string;
 };
@@ -57,7 +65,11 @@ export type ProviderAdapter = {
   // The window is inclusive YYYY-MM-DD dates.
   fetchAccounts(ctx: ProviderContext, credential: string, window: { start: string; end: string }): Promise<ProviderAccount[]>;
   disconnect?(ctx: ProviderContext, credential: string): Promise<void>;
+  // What a stored category string means, for rows synced before it was read.
+  classifyStored?(category: string, row: StoredRow): Pick<ProviderTransaction, "kind" | "categoryKey"> | undefined;
 };
+
+export type StoredRow = { accountKind: ProviderAccount["kind"]; amountCents: number };
 
 export class ProviderError extends Error {
   kind: "auth" | "rate_limit" | "unavailable" | "invalid";

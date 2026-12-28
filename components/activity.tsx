@@ -1,4 +1,5 @@
-import { TransactionRow, type CategoryChoice } from "../app/transactions/transaction-row";
+import { TransactionRow } from "../app/transactions/transaction-row";
+import type { CategoryChoice } from "../lib/category-choices";
 import type { GoalChoice } from "../server/goals/goals";
 import type { Transaction } from "../server/transactions/queries";
 

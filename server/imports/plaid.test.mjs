@@ -140,15 +140,20 @@ test("transaction kinds follow the category and the sign on each account kind", 
   const kinds = async (primary, amount) => Object.fromEntries((await fetchWith(["bank", "card", "loan", "inv", "misc"].map((id) => on(id, primary, amount)), accounts))
     .map((account) => [account.externalId, account.transactions[0].kind]));
   const all = (kind) => ({ bank: kind, card: kind, loan: kind, inv: kind, misc: kind });
-  for (const primary of ["TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS"]) {
+  for (const primary of ["TRANSFER_IN", "TRANSFER_OUT"]) {
     assert.deepEqual(await kinds(primary, 50), all("transfer"));
     assert.deepEqual(await kinds(primary, -50), all("transfer"));
   }
+  // Loan payments are spending; the loan account's own side of one is a transfer.
+  assert.deepEqual(await kinds("LOAN_PAYMENTS", 50), all("expense"));
+  assert.deepEqual(await kinds("LOAN_PAYMENTS", -50), { ...all("expense"), loan: "transfer" });
   assert.deepEqual(await kinds("INCOME", 50), all("income"));
   assert.deepEqual(await kinds("INCOME", -50), all("income"));
   assert.deepEqual(await kinds("FOOD_AND_DRINK", 50), all("expense"));
   assert.deepEqual(await kinds(null, 50), all("expense"));
-  assert.deepEqual(await kinds("GENERAL_MERCHANDISE", -50), { bank: "income", card: "expense", loan: "expense", inv: "income", misc: "expense" });
+  // A refund stays spending; money in with no category is income on a bank or investment account.
+  assert.deepEqual(await kinds("GENERAL_MERCHANDISE", -50), all("expense"));
+  assert.deepEqual(await kinds(null, -50), { bank: "income", card: "expense", loan: "expense", inv: "income", misc: "expense" });
   const [row] = await only([txn("c", { amount: -19.99, account_id: "card" })]);
   assert.deepEqual([row.amountCents, row.kind], [1999, "expense"]);
 });
@@ -183,7 +188,7 @@ test("accounts map type, mask, balance and currency, and empty accounts are stil
 test("transactions are fetched by offset in pages of 500 and capped at 60 pages", async () => {
   const { request, calls } = transport({ txns: bulk(1200) });
   const result = await plaid.fetchAccounts(ctx(request), credential, window);
-  assert.deepEqual(calls.map((call) => call.body.options), [{ count: 500, offset: 0 }, { count: 500, offset: 500 }, { count: 500, offset: 1000 }]);
+  assert.deepEqual(calls.map((call) => call.body.options), [0, 500, 1000].map((offset) => ({ count: 500, offset, personal_finance_category_version: "v2" })));
   assert.equal(calls[0].body.access_token, ACCESS);
   assert.deepEqual([calls[0].body.start_date, calls[0].body.end_date], [window.start, window.end]);
   assert.equal(result.flatMap((account) => account.transactions).length, 1200);
@@ -328,15 +333,15 @@ test("a posted row that replaces a pending one updates it in place and keeps the
   set(row("p1", { pending: true }));
   const first = await sync();
   assert.deepEqual(counts(first), [1, 0, 0]);
-  db.exec("INSERT INTO categories (id, user_id, name) VALUES (1, 1, 'Groceries')");
-  db.exec("UPDATE transactions SET category_id = 1, reviewed = 1, memo = 'mine'");
+  db.exec("INSERT INTO categories (id, user_id, name) VALUES (1000, 1, 'Mine')");
+  db.exec("UPDATE transactions SET category_id = 1000, category_source = 'user', reviewed = 1, memo = 'mine'");
   const before = rows("SELECT id, first_seen_sync_run_id FROM transactions");
   set(row("x1", { replaces: "p1", date: "2026-11-09", amountCents: -2599, counterparty: "Market Co", category: "groceries" }));
   const second = await sync(1);
   assert.deepEqual(counts(second), [0, 1, 0]);
   assert.deepEqual(rows("SELECT id, external_id, date, amount_cents, pending, counterparty, provider_category, category_id, reviewed, memo, first_seen_sync_run_id, removed_at FROM transactions"), [
     { id: before[0].id, external_id: "x1", date: "2026-11-09", amount_cents: -2599, pending: 0, counterparty: "Market Co", provider_category: "groceries",
-      category_id: 1, reviewed: 1, memo: "mine", first_seen_sync_run_id: first.syncRunId, removed_at: null },
+      category_id: 1000, reviewed: 1, memo: "mine", first_seen_sync_run_id: first.syncRunId, removed_at: null },
   ]);
   assert.equal(before[0].first_seen_sync_run_id, first.syncRunId);
   const replay = await sync(2);

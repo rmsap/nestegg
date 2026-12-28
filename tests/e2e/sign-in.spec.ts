@@ -71,7 +71,7 @@ test("claim, sign out, wrong password, sign in to the asked page and change the 
   await signIn(phone, first);
   await expect(phone.getByRole("heading", { name: "Bank Accounts" })).toBeVisible();
 
-  await page.goto("/settings");
+  await page.goto("/settings/sign-in");
   await expect(page.getByRole("button", { name: /^Sign out .* on / })).toHaveCount(2);
   await page.getByLabel("Current password").fill(first);
   await page.getByLabel("New password, at least 10 characters").fill(second);
