@@ -846,6 +846,45 @@ export const migrations = [
       CREATE INDEX budget_default_category ON budget_defaults(category_id);
     `,
   },
+  {
+    version: 21,
+    // expected_cents is signed like a transaction. An occurrence's manual flag keeps matching off a date the user settled.
+    sql: `
+      CREATE TABLE recurring_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        merchant_id INTEGER NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+        account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+        pays_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+        type TEXT NOT NULL CHECK (type IN ('income', 'expense', 'transfer')),
+        cadence TEXT NOT NULL CHECK (cadence IN ('weekly', 'biweekly', 'semimonthly', 'monthly', 'quarterly', 'semiannual', 'yearly')),
+        anchor_date TEXT NOT NULL CHECK (length(anchor_date) = 10),
+        second_day INTEGER CHECK (second_day BETWEEN 1 AND 31),
+        start_date TEXT NOT NULL CHECK (length(start_date) = 10),
+        expected_cents INTEGER NOT NULL CHECK (expected_cents <> 0),
+        amount_varies INTEGER NOT NULL DEFAULT 0 CHECK (amount_varies IN (0,1)),
+        status TEXT NOT NULL CHECK (status IN ('suggested', 'active', 'dismissed', 'ended')),
+        name TEXT CHECK (length(trim(name)) BETWEEN 1 AND 80),
+        source TEXT NOT NULL CHECK (source IN ('detected', 'manual')),
+        edited INTEGER NOT NULL DEFAULT 0 CHECK (edited IN (0,1))
+      ) STRICT;
+      CREATE INDEX recurring_item_user ON recurring_items(user_id, status);
+      CREATE INDEX recurring_item_merchant ON recurring_items(merchant_id);
+      CREATE INDEX recurring_item_account ON recurring_items(account_id);
+      CREATE INDEX recurring_item_pays ON recurring_items(pays_account_id) WHERE pays_account_id IS NOT NULL;
+      CREATE TABLE recurring_occurrences (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL REFERENCES recurring_items(id) ON DELETE CASCADE,
+        due_date TEXT NOT NULL CHECK (length(due_date) = 10),
+        expected_cents INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'expected' CHECK (state IN ('expected', 'paid', 'skipped')),
+        transaction_id INTEGER UNIQUE REFERENCES transactions(id) ON DELETE SET NULL,
+        manual INTEGER NOT NULL DEFAULT 0 CHECK (manual IN (0,1)),
+        UNIQUE (item_id, due_date)
+      ) STRICT;
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

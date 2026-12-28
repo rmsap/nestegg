@@ -10,6 +10,7 @@ import { database } from "../../server/db/connection";
 import { GoalFundingError } from "../../server/goals/goals";
 import { spendFromGoal } from "../../server/goals/spending";
 import { editMerchant, findMerchant, MerchantError } from "../../server/merchants/merchants";
+import { refreshRecurring } from "../../server/recurring/run";
 import { currentUser } from "../../server/session";
 import {
   addTransaction, bulkEdit, deleteTransactions, saveReview, updateTransaction, type BulkPatch, type Patch,
@@ -115,6 +116,8 @@ export async function addManualTransaction(_previous: string | null, form: FormD
     }, today());
   });
   if (error) return error;
+  // A payment entered by hand can settle a bill, with no sync to notice it.
+  refreshRecurring(database(), user.id, today());
   redirect(transactionsHref(parseFilter(text(form, "view")), { notice: "Transaction added" }));
 }
 

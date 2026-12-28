@@ -6,6 +6,7 @@ import { Navigation } from "../components/navigation";
 import { sidebarCookie, sidebarPinned } from "../lib/navigation";
 import { primaryColor, themeVariables } from "../lib/theme";
 import { database } from "../server/db/connection";
+import { suggestionCount } from "../server/recurring/items";
 import { viewer } from "../server/session";
 import { userAppearance } from "../server/users/users";
 import "./globals.css";
@@ -25,7 +26,8 @@ export default async function Layout({ children }: Readonly<{ children: React.Re
 
   return <html lang="en" data-color-mode={mode} style={palette}><body>
     {user ? <div className="grid min-h-dvh grid-cols-[auto_minmax(0,1fr)] compact:block">
-      <Navigation initialPinned={pinned} signedIn={user.sessionId !== null} />
+      <Navigation initialPinned={pinned} signedIn={user.sessionId !== null}
+        suggestions={suggestionCount(database(), user.id)} />
       <main className="min-w-0 p-[clamp(14px,2.5vw,32px)]"><div className="mx-auto max-w-[1372px]">{children}</div></main>
     </div> : <main className="grid min-h-dvh place-items-center p-4">{children}</main>}
   </body></html>;

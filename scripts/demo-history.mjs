@@ -1,7 +1,7 @@
 import { addMonths, daysInMonth } from "../lib/dates.ts";
 
 const MONTHS = 14;
-const CHECKING = 1, SAVINGS = 2, CARD = 3;
+const CHECKING = 1, SAVINGS = 2, CARD = 3, HOME_LOAN = 7;
 
 // Repeatable variation, so two seeds of one day read the same.
 function vary(text, spread) {
@@ -12,7 +12,7 @@ function vary(text, spread) {
 
 // day, merchant, account, cents, category key
 const FIXED = [
-  [1, "Maple Court Rent", CHECKING, -185000, "rent"],
+  [1, "Hearthstone Home Loan", CHECKING, -185000, "mortgage"],
   [1, "Northwind Studio Payroll", CHECKING, 340000, "paychecks"],
   [15, "Northwind Studio Payroll", CHECKING, 340000, "paychecks"],
   [3, "Harborline Insurance", CHECKING, -11850, "insurance"],
@@ -58,6 +58,7 @@ export function seedHistory(db, ids, end, skip) {
       insert.run(date, merchant, merchant, account, cents, ids[key], "provider", kind);
     };
     for (const row of FIXED) add(...row);
+    add(1, "Payment received", HOME_LOAN, 185000, "transfer");
     add(18, "Evergreen Power", CHECKING, -(6200 + vary(month + "power", 7000)), "gas_electric");
     add(20, "Brightwater Utilities", CHECKING, -(3100 + vary(month + "water", 1800)), "water");
     for (const [merchants, key, times, low, spread] of VARIABLE) {

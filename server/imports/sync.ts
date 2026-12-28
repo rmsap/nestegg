@@ -6,6 +6,7 @@ import { classifyTransaction } from "../classification/classify.ts";
 import { allocateGoalFunds } from "../goals/goals.ts";
 import { cleanMerchant } from "../merchants/clean.ts";
 import { resolveMerchant } from "../merchants/resolve.ts";
+import { refreshRecurring } from "../recurring/run.ts";
 import { activeRules, applyRules } from "../rules/apply.ts";
 import { decrypt } from "../secrets.ts";
 import { tracked, type RuleNames } from "../transactions/changes.ts";
@@ -274,7 +275,10 @@ export async function syncConnection(db: DatabaseSync, key: Buffer, connectionId
     const ctx: ProviderContext = { settings, request: options.request ?? adapter.transport?.(settings) ?? fetch, now };
     // Complete network work before taking a write lock.
     const accounts = await adapter.fetchAccounts(ctx, credential, window);
-    return apply(db, userId, connectionId, syncRunId, accounts, window, actor, now);
+    const result = apply(db, userId, connectionId, syncRunId, accounts, window, actor, now);
+    // Swallows its own errors: the sync has already succeeded.
+    refreshRecurring(db, userId, day(now));
+    return result;
   } catch (error) {
     throw fail(db, userId, connectionId, syncRunId, error, secrets, actor, now);
   }

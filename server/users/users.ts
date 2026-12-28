@@ -124,6 +124,7 @@ export function deleteUser(db: DatabaseSync, id: number) {
     run("DELETE FROM notification_targets WHERE user_id = ?");
     run("DELETE FROM notification_matchers WHERE user_id = ?");
     run("DELETE FROM events WHERE user_id = ?");
+    run("DELETE FROM recurring_items WHERE user_id = ?");
     run("DELETE FROM transactions WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
     run("DELETE FROM balance_snapshots WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
     run("DELETE FROM goals WHERE user_id = ?");
