@@ -108,6 +108,7 @@ export function mergeMerchants(db: DatabaseSync, userId: number, sourceId: numbe
       db.prepare("UPDATE transactions SET merchant_id = ? WHERE merchant_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)")
         .run(targetId, sourceId, userId));
     db.prepare("UPDATE recurring_items SET merchant_id = ? WHERE merchant_id = ? AND user_id = ?").run(targetId, sourceId, userId);
+    db.prepare("UPDATE recurring_goals SET merchant_id = ? WHERE merchant_id = ? AND user_id = ?").run(targetId, sourceId, userId);
     db.prepare("DELETE FROM merchants WHERE id = ? AND user_id = ?").run(sourceId, userId);
   });
 }

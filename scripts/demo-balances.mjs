@@ -22,7 +22,7 @@ export function seedBalances(db, end) {
     insert.run(3, date, balances.get(3) + posted.get(3, date, end).cents);
   }
   // [account, change for each month further back]
-  for (const [id, step] of [[4, -42000], [5, -105000], [6, 21000], [7, 52000]]) {
+  for (const [id, step] of [[4, -8000], [8, -52000], [9, -20000], [5, -105000], [6, 21000], [7, 52000]]) {
     for (let back = 1; back < MONTHS; back++) {
       const wobble = id === 4 ? [0, 61000, -38000, 27000][back % 4] : 0;
       insert.run(id, monthAgo(back), balances.get(id) + step * back + wobble);

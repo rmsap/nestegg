@@ -885,6 +885,99 @@ export const migrations = [
       ) STRICT;
     `,
   },
+  {
+    version: 22,
+    // goals is rebuilt so that a manual goal can do without a target. goal_entries is the history of saved_cents.
+    sql: `
+      CREATE TABLE goals_v22 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 60),
+        target_cents INTEGER CHECK (target_cents > 0),
+        saved_cents INTEGER NOT NULL DEFAULT 0 CHECK (saved_cents >= 0),
+        account_id INTEGER REFERENCES accounts(id),
+        funding_mode TEXT NOT NULL DEFAULT 'refillable' CHECK (funding_mode IN ('one-time', 'refillable')),
+        state TEXT NOT NULL DEFAULT 'funding' CHECK (state IN ('funding', 'spending', 'closed')),
+        funding TEXT NOT NULL DEFAULT 'automatic' CHECK (funding IN ('automatic', 'manual')),
+        target_date TEXT CHECK (length(target_date) = 10),
+        monthly_cents INTEGER CHECK (monthly_cents > 0),
+        icon TEXT NOT NULL DEFAULT 'savings' CHECK (length(icon) BETWEEN 1 AND 30),
+        position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+        archived_at TEXT,
+        CHECK (target_cents IS NOT NULL OR funding = 'manual')
+      ) STRICT;
+      INSERT INTO goals_v22 (id, user_id, name, target_cents, saved_cents, account_id, funding_mode, state)
+        SELECT id, user_id, name, target_cents, saved_cents, account_id, funding_mode, state FROM goals;
+      INSERT INTO sqlite_sequence (name, seq) SELECT 'goals_v22', 0
+        WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'goals_v22');
+      UPDATE sqlite_sequence SET seq = max(seq, COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'goals'), 0))
+        WHERE name = 'goals_v22';
+      DROP TABLE goals;
+      ALTER TABLE goals_v22 RENAME TO goals;
+      CREATE INDEX goals_user ON goals(user_id);
+      CREATE INDEX goals_account ON goals(account_id);
+
+      CREATE TABLE goal_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+        date TEXT NOT NULL CHECK (length(date) = 10),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents <> 0),
+        source TEXT NOT NULL CHECK (source IN ('automatic', 'manual', 'purchase', 'release', 'adjustment')),
+        transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL
+      ) STRICT;
+      CREATE INDEX goal_entry_goal ON goal_entries(goal_id, date);
+      CREATE INDEX goal_entry_transaction ON goal_entries(transaction_id) WHERE transaction_id IS NOT NULL;
+      INSERT INTO goal_entries (goal_id, date, amount_cents, source)
+        SELECT id, date('now'), saved_cents, 'adjustment' FROM goals WHERE saved_cents > 0;
+
+      CREATE TABLE recurring_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 60),
+        icon TEXT NOT NULL DEFAULT 'savings' CHECK (length(icon) BETWEEN 1 AND 30),
+        schedule TEXT NOT NULL CHECK (schedule IN ('month', 'quarter', 'year')),
+        start_period TEXT NOT NULL CHECK (length(start_period) BETWEEN 4 AND 7),
+        end_period TEXT CHECK (length(end_period) BETWEEN 4 AND 7),
+        source TEXT NOT NULL CHECK (source IN ('account', 'merchant', 'category', 'manual')),
+        account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+        merchant_id INTEGER REFERENCES merchants(id) ON DELETE SET NULL,
+        category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+        source_label TEXT CHECK (length(source_label) <= 120),
+        position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+        archived_at TEXT
+      ) STRICT;
+      CREATE INDEX recurring_goal_user ON recurring_goals(user_id);
+      CREATE TABLE goal_amounts (
+        goal_id INTEGER NOT NULL REFERENCES recurring_goals(id) ON DELETE CASCADE,
+        from_period TEXT NOT NULL CHECK (length(from_period) BETWEEN 4 AND 7),
+        cents INTEGER NOT NULL CHECK (cents > 0),
+        PRIMARY KEY (goal_id, from_period)
+      ) STRICT;
+      CREATE TABLE recurring_goal_pauses (
+        goal_id INTEGER NOT NULL REFERENCES recurring_goals(id) ON DELETE CASCADE,
+        from_period TEXT NOT NULL CHECK (length(from_period) BETWEEN 4 AND 7),
+        until_period TEXT CHECK (length(until_period) BETWEEN 4 AND 7),
+        PRIMARY KEY (goal_id, from_period)
+      ) STRICT;
+      -- A row is either a decision about a transaction or an entry made by hand.
+      CREATE TABLE goal_contributions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        goal_id INTEGER NOT NULL REFERENCES recurring_goals(id) ON DELETE CASCADE,
+        transaction_id INTEGER REFERENCES transactions(id) ON DELETE CASCADE,
+        excluded INTEGER NOT NULL DEFAULT 0 CHECK (excluded IN (0,1)),
+        date TEXT CHECK (length(date) = 10),
+        amount_cents INTEGER CHECK (amount_cents <> 0),
+        label TEXT CHECK (length(label) <= 120),
+        period TEXT CHECK (length(period) BETWEEN 4 AND 7),
+        CHECK ((transaction_id IS NULL) = (date IS NOT NULL AND amount_cents IS NOT NULL)),
+        CHECK (excluded = 0 OR transaction_id IS NOT NULL),
+        UNIQUE (goal_id, transaction_id)
+      ) STRICT;
+      CREATE UNIQUE INDEX goal_contribution_once ON goal_contributions(transaction_id) WHERE excluded = 0 AND transaction_id IS NOT NULL;
+
+      ALTER TABLE users ADD COLUMN debt_extra_cents INTEGER NOT NULL DEFAULT 0 CHECK (debt_extra_cents >= 0);
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

@@ -1,10 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
+import { moveSaved } from "./ledger.ts";
 import { findGoal, GoalFundingError, inGoalTransaction } from "./goals.ts";
 
 export function spendFromGoal(db: DatabaseSync, userId: number, goalId: number, transactionId: number) {
   inGoalTransaction(db, () => {
     const goal = findGoal(db, userId, goalId);
-    if (goal.state === "closed" || goal.account_id === null) throw new GoalFundingError("Choose an open goal with a funding account.");
+    if (goal.state === "closed" || goal.archived_at || goal.account_id === null) throw new GoalFundingError("Choose an open goal with a funding account.");
     const split = db.prepare(`SELECT 1 FROM transactions s JOIN transactions t ON t.id = s.split_parent_id
       JOIN accounts a ON a.id = t.account_id WHERE t.id = ? AND a.user_id = ? AND s.removed_at IS NULL`).get(transactionId, userId);
     if (split) throw new GoalFundingError("A split transaction cannot be covered by a goal. Choose one of its parts.");
@@ -31,20 +32,18 @@ export function spendFromGoal(db: DatabaseSync, userId: number, goalId: number, 
 
     db.prepare("INSERT INTO goal_purchases (transaction_id, goal_id, amount_cents) VALUES (?, ?, ?)")
       .run(transactionId, goalId, amount);
-    db.prepare(`
-      UPDATE goals SET saved_cents = saved_cents - ?,
-        state = CASE WHEN funding_mode = 'one-time' THEN 'spending' ELSE state END WHERE id = ?
-    `).run(amount, goalId);
+    moveSaved(db, goalId, -amount, "purchase", { transactionId });
+    db.prepare("UPDATE goals SET state = CASE WHEN funding_mode = 'one-time' THEN 'spending' ELSE state END WHERE id = ?").run(goalId);
   });
 }
 
 /** Returns a purchase's money to its goal when the purchase goes away. Call inside the same write transaction. */
 export function releasePurchase(db: DatabaseSync, userId: number, transactionId: number) {
-  const purchase = db.prepare(`SELECT p.goal_id, p.amount_cents, g.state FROM goal_purchases p
+  const purchase = db.prepare(`SELECT p.goal_id, p.amount_cents, g.state, g.archived_at FROM goal_purchases p
     JOIN goals g ON g.id = p.goal_id WHERE p.transaction_id = ? AND g.user_id = ?`).get(transactionId, userId);
   if (!purchase) return;
   db.prepare("DELETE FROM goal_purchases WHERE transaction_id = ?").run(transactionId);
-  if (purchase.state !== "closed") {
-    db.prepare("UPDATE goals SET saved_cents = saved_cents + ? WHERE id = ? AND user_id = ?").run(purchase.amount_cents, purchase.goal_id, userId);
+  if (purchase.state !== "closed" && !purchase.archived_at) {
+    moveSaved(db, Number(purchase.goal_id), Number(purchase.amount_cents), "purchase", { transactionId });
   }
 }

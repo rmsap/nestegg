@@ -24,6 +24,14 @@ import { decrypt } from "../secrets.ts";
 import { dayNets, listTransactions, matchingIds, summarize, transactionDetail, transactions } from "../transactions/queries.ts";
 import { parseFilter } from "../../lib/transaction-filters.ts";
 import { spendFromGoal } from "../goals/spending.ts";
+import { backingAccounts, editGoal, insertGoal, savingsGoals } from "../goals/goals.ts";
+import { debtExtra, liabilities, saveDebtTerms, setDebtExtra } from "../goals/paydown.ts";
+import { plannedContributions } from "../goals/planned.ts";
+import {
+  addEntry, archiveRecurring, assignPeriod, candidates, createRecurring, deleteRecurring, excludeTransaction, findRecurring, includeTransaction,
+  recurringProgress, removeEntry, renameRecurring, restoreTransaction, setAmount, setPaused,
+} from "../goals/recurring.ts";
+import { archiveGoal, contribute, deleteGoal, goalEntries, moveGoal, withdraw } from "../goals/savings.ts";
 import { createTag, deleteTag, editTag, tagList } from "../tags/tags.ts";
 import { changeHistory } from "../transactions/changes.ts";
 import { accountChoices, merchantChoices } from "../transactions/choices.ts";
@@ -645,4 +653,73 @@ test("recurring items and bills belong to one user", (t) => {
   deleteUser(db, b.user);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM recurring_items WHERE user_id = ?", b.user), 0);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM recurring_occurrences WHERE item_id = ?", item), 0);
+});
+
+test("one user's goals, their history and their debt terms are closed to another", (t) => {
+  const { db, a, b } = world(t);
+  const today = "2026-11-15";
+  db.prepare("UPDATE accounts SET balance_cents = 100000 WHERE id IN (?, ?)").run(a.account, b.account);
+  const goal = insertGoal(db, b.user, { name: "Bravo goal", target_cents: 5000, account_id: b.account, funding: "manual", monthly_cents: 100 });
+  contribute(db, b.user, goal, 500, today, today);
+  const recurring = createRecurring(db, b.user, { name: "Bravo yearly", schedule: "year", amountCents: 1000, start: "2026", source: "manual" });
+  addEntry(db, b.user, recurring, { date: "2026-11-01", cents: 100 }, today);
+  const entry = recurringProgress(db, b.user, today)[0].contributions[0].id;
+  const mine = createRecurring(db, a.user, { name: "Alpha yearly", schedule: "year", amountCents: 1000, start: "2026", source: "manual" });
+  setDebtExtra(db, b.user, 700);
+  const theirs = () => JSON.stringify([
+    savingsGoals(db, b.user), goalEntries(db, b.user, goal), recurringProgress(db, b.user, today), debtExtra(db, b.user), owned(db, b.user),
+  ]);
+  const before = theirs();
+
+  assert.deepEqual(savingsGoals(db, a.user), []);
+  assert.deepEqual(goalEntries(db, a.user, goal), []);
+  assert.deepEqual(backingAccounts(db, a.user).map((account) => account.id), [a.account]);
+  assert.deepEqual(recurringProgress(db, a.user, today).map((item) => item.goal.id), [mine]);
+  assert.equal(candidates(db, a.user, today, "Bravo").length, 0);
+  assert.deepEqual(liabilities(db, a.user), []);
+  assert.equal(debtExtra(db, a.user), 0);
+  assert.deepEqual(plannedContributions(db, a.user, "2026-11", today).map((item) => item.name), ["Alpha yearly"]);
+
+  const missing = /could not be found/;
+  for (const id of [goal, GONE]) {
+    for (const work of [
+      () => contribute(db, a.user, id, 1, today, today),
+      () => withdraw(db, a.user, id, 1, today, today),
+      () => archiveGoal(db, a.user, id, true, today),
+      () => deleteGoal(db, a.user, id),
+      () => moveGoal(db, a.user, id, "up"),
+      () => editGoal(db, a.user, id, "one-time"),
+    ]) assert.throws(work, missing);
+  }
+  for (const id of [recurring, GONE]) {
+    for (const work of [
+      () => findRecurring(db, a.user, id),
+      () => renameRecurring(db, a.user, id, { name: "Mine", icon: "tag", end: null }),
+      () => setAmount(db, a.user, id, 1, "2026", today),
+      () => setPaused(db, a.user, id, true, today),
+      () => archiveRecurring(db, a.user, id, true, today),
+      () => deleteRecurring(db, a.user, id),
+      () => addEntry(db, a.user, id, { date: today, cents: 1 }, today),
+      () => removeEntry(db, a.user, id, entry),
+      () => includeTransaction(db, a.user, id, a.transaction, today),
+      () => excludeTransaction(db, a.user, id, a.transaction),
+      () => restoreTransaction(db, a.user, id, a.transaction),
+      () => assignPeriod(db, a.user, id, { entryId: entry }, "2025"),
+    ]) assert.throws(work, missing);
+  }
+  assert.throws(() => removeEntry(db, a.user, mine, entry), /no longer there/);
+  assert.throws(() => assignPeriod(db, a.user, mine, { entryId: entry }, "2026"), /no longer there/);
+  for (const id of [b.transaction, GONE]) {
+    assert.throws(() => includeTransaction(db, a.user, mine, id, today), /no longer available/);
+    assert.throws(() => excludeTransaction(db, a.user, mine, id), /no longer available/);
+  }
+  const merchant = Number(db.prepare("INSERT INTO merchants (user_id, name) VALUES (?, 'Bravo Fund') RETURNING id").get(b.user).id);
+  for (const [source, sourceId] of [["account", b.account], ["category", b.category], ["merchant", merchant]]) {
+    assert.throws(() => createRecurring(db, a.user, { name: "Sneak", schedule: "year", amountCents: 1, start: "2026", source, sourceId }), /Choose/);
+  }
+  assert.throws(() => saveDebtTerms(db, a.user, b.account, 100, 100), missing);
+  assert.equal(theirs(), before);
+  deleteUser(db, b.user);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM recurring_goals WHERE user_id = ?", b.user), 0);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM goals WHERE user_id = ?", b.user), 0);
 });

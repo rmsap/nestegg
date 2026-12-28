@@ -9,6 +9,8 @@ import { reportingMonth } from "../../lib/reporting";
 import { repeating } from "../../server/budget/plan";
 import { categories, loadBudget } from "../../server/budget/queries";
 import { database } from "../../server/db/connection";
+import { plannedContributions } from "../../server/goals/planned";
+import { recurringProgress } from "../../server/goals/recurring";
 import { currentUser } from "../../server/session";
 import { AddCategory } from "./add-category";
 import { CategoryList } from "./category-list";
@@ -32,8 +34,12 @@ export default async function BudgetPage({ searchParams }: {
   const user = await currentUser();
   const db = database();
   const data = loadBudget(db, user.id);
-  const view = monthView(data, month);
   const now = today();
+  const progress = recurringProgress(db, user.id, now);
+  const contributionsFor = (at: string) => plannedContributions(db, user.id, at, now, progress);
+  const sum = (items: { cents: number }[]) => items.reduce((total, item) => total + item.cents, 0);
+  const contributions = contributionsFor(month);
+  const view = monthView(data, month, sum(contributions));
   const pace = monthPace(month, now);
   const id = (value: Value) => typeof value === "string" ? readId(value) : 0;
   const added = id(params.added);
@@ -70,10 +76,13 @@ export default async function BudgetPage({ searchParams }: {
       repeating={[...repeating(db, user.id, month).values()].some((value) => value !== null)} />}
     {year
       ? <YearGrid selected={month} added={added}
-          views={Array.from({ length: 12 }, (_, index) => monthView(data, `${month.slice(0, 4)}-${String(index + 1).padStart(2, "0")}`))} />
+          views={Array.from({ length: 12 }, (_, index) => {
+            const at = `${month.slice(0, 4)}-${String(index + 1).padStart(2, "0")}`;
+            return monthView(data, at, sum(contributionsFor(at)));
+          })} />
       : <div className="grid grid-cols-[minmax(0,1fr)_19rem] items-start gap-4 max-[1020px]:grid-cols-[minmax(0,1fr)]">
         <CategoryList key={month} view={view} month={month} pace={pace} added={added} row={rowMaker(data.categories, month)} />
-        <div className="sticky top-4 max-[1020px]:static max-[1020px]:-order-1"><Summary view={view} pace={pace} /></div>
+        <div className="sticky top-4 max-[1020px]:static max-[1020px]:-order-1"><Summary view={view} pace={pace} contributions={contributions} /></div>
       </div>}
     {params.add === "1" && <AddCategory list={categories(db, user.id, month)} month={month} notice={notice} />}
     {params.settings === "1" && <BudgetSettings data={data} month={month} notice={notice} />}
