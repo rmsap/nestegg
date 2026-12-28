@@ -41,7 +41,7 @@ test("filters apply to the report and stay when the tab changes", async ({ page 
   await page.getByRole("link", { name: "Filters" }).click();
   const dialog = page.getByRole("dialog", { name: "Filters" });
   await dialog.getByRole("button", { name: "Accounts", exact: true }).click();
-  await dialog.getByRole("checkbox", { name: "Rewards card" }).check();
+  await dialog.getByRole("checkbox", { name: "Rewards card", exact: true }).check();
   await dialog.getByRole("button", { name: "Apply" }).click();
   await expect(page).toHaveURL(/\/reports\?tab=spending&chart=donut&by=category&month=2026-11&account=3/);
   await page.getByRole("navigation", { name: "Reports views" }).getByRole("link", { name: "Income" }).click();
