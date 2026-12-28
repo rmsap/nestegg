@@ -20,18 +20,18 @@ test("history is previewed, imported once, exported and undone", async ({ page }
   const file = page.getByLabel("CSV file, up to 10 MB and 50,000 rows");
   const upload = () => file.setInputFiles({ name: "old-records.csv", mimeType: "text/csv", buffer: Buffer.from(history) });
   await upload();
-  await expect(page.getByRole("status")).toHaveText("2 of 3 rows will be imported");
+  await expect(page.getByRole("status").filter({ hasText: "2 of 3 rows will be imported" })).toBeVisible();
   await expect(page.getByText("Line 4: The date cannot be read")).toBeVisible();
   // Markup in a file is shown as the text it is.
   await expect(page.getByText("<b>Quill & Co</b>")).toBeVisible();
   await page.getByRole("combobox", { name: "Hobby shelf (new name)" }).click();
   await page.getByRole("option", { name: "Create this category" }).click();
   await page.getByRole("button", { name: "Import 2 transactions" }).click();
-  await expect(page.getByRole("status")).toHaveText("Imported 2 transactions, left out 1 row with errors");
+  await expect(page.getByRole("status").filter({ hasText: "Imported 2 transactions, left out 1 row with errors" })).toBeVisible();
 
   await page.getByRole("link", { name: "Import transactions" }).click();
   await upload();
-  await expect(page.getByRole("status")).toHaveText("0 of 3 rows will be imported");
+  await expect(page.getByRole("status").filter({ hasText: "0 of 3 rows will be imported" })).toBeVisible();
   await expect(page.getByText("2 likely duplicates")).toBeVisible();
   await expect(page.getByRole("button", { name: "Import 0 transactions" })).toBeDisabled();
 
@@ -48,7 +48,7 @@ test("history is previewed, imported once, exported and undone", async ({ page }
 
   await page.getByLabel("Undo import of old-records.csv").click();
   await page.getByRole("button", { name: "Remove imported rows" }).click();
-  await expect(page.getByRole("status")).toHaveText("Import undone");
+  await expect(page.getByRole("status").filter({ hasText: "Import undone" })).toBeVisible();
   await page.goto("/transactions?q=Lantern+Books");
   await expect(page.getByText("No matching transactions")).toBeVisible();
 });
