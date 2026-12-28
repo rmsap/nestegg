@@ -17,6 +17,7 @@ import { accountContents, valueHistory } from "../../../server/accounts/queries"
 import { categoryList } from "../../../server/categories/categories";
 import { database } from "../../../server/db/connection";
 import { goalChoices } from "../../../server/goals/goals";
+import { itemForTransaction } from "../../../server/recurring/items";
 import { currentUser } from "../../../server/session";
 import { tagList } from "../../../server/tags/tags";
 import { changeHistory } from "../../../server/transactions/changes";
@@ -214,6 +215,7 @@ export default async function AccountPage({ params, searchParams }: {
       title={editing ? "Edit value" : owed || estimatable(account.kind) ? "Update balance" : "Update value"} />}
     {detail && detail.account_id === id && <DetailDrawer detail={detail} history={changeHistory(db, user.id, detail.id)} choices={choices}
       accounts={accountChoices(db, user.id)} tags={tags} view={serializeFilter(filter).toString()} closeHref={href()}
-      goals={goals.filter(({ accountId }) => accountId === id || account.kind === "credit_card")} partHref={(part) => href({ transaction: String(part) })} />}
+      goals={goals.filter(({ accountId }) => accountId === id || account.kind === "credit_card")} partHref={(part) => href({ transaction: String(part) })}
+      recurring={itemForTransaction(db, user.id, detail.id)} />}
   </>;
 }

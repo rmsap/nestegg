@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Drawer } from "../../components/ui/drawer";
 import { ButtonLink } from "../../components/ui/button";
 import type { CategoryChoice } from "../../lib/category-choices";
@@ -13,7 +14,7 @@ import { SplitEditor } from "./split-editor";
 
 const actors = { user: "You", sync: "Sync", rule: "Rule", import: "Import" };
 
-export function DetailDrawer({ detail, history, choices, accounts, tags, goals, view, closeHref, partHref }: {
+export function DetailDrawer({ detail, history, choices, accounts, tags, goals, view, closeHref, partHref, recurring }: {
   detail: Detail;
   history: Change[];
   choices: CategoryChoice[];
@@ -23,6 +24,7 @@ export function DetailDrawer({ detail, history, choices, accounts, tags, goals, 
   view: string;
   closeHref: string;
   partHref: (id: number) => string;
+  recurring: { id: number; title: string } | null;
 }) {
   const isParent = detail.split !== null && detail.split_parent_id === null;
   const spendable = !detail.pending && !isParent && detail.kind === "expense" && detail.amount_cents < 0;
@@ -35,6 +37,10 @@ export function DetailDrawer({ detail, history, choices, accounts, tags, goals, 
         <span className="text-sm text-muted">Original description</span>
         <span className="wrap-anywhere">{detail.original_description}</span>
       </div>
+      {recurring && <div className="grid gap-1">
+        <span className="text-sm text-muted">Recurring</span>
+        <Link href={`/recurring?item=${recurring.id}`} className="w-fit wrap-anywhere pointer-coarse:min-h-11 pointer-coarse:content-center">{recurring.title}</Link>
+      </div>}
       <AmountDateFields key={`${detail.amount_cents}/${detail.date}`} detail={detail} accounts={accounts} />
       {!isParent && <DrawerCategory transactionId={detail.id} merchant={detail.merchant} categoryId={detail.category_id} choices={choices} />}
       <TagField id={detail.id} tags={tags} chosen={detail.tagIds} />

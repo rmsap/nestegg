@@ -5,6 +5,7 @@ import { today } from "../lib/dates.ts";
 import { addDefaultCategories } from "../server/categories/defaults.ts";
 import { backfillUser } from "../server/classification/backfill.ts";
 import { initialize } from "../server/db/migrations.ts";
+import { runRecurring } from "../server/recurring/run.ts";
 import { seedBalances } from "./demo-balances.mjs";
 import { seedHistory } from "./demo-history.mjs";
 
@@ -67,7 +68,7 @@ try {
         [1, "08", "Whole Foods Market", 3, -8642, "groceries", "expense", 0, 0],
         [2, "08", "Neighborhood Coffee", 3, -1250, "restaurants", "expense", 1, 0],
         [3, "07", "Northline Outfitters", 3, -7400, "shopping", "expense", 0, 0],
-        [4, "05", "Monthly rent", 1, -185000, "housing", "expense", 0, 1],
+        [4, "05", "Hearthstone Home Loan", 1, -185000, "mortgage", "expense", 0, 1],
         [5, "04", "Credit card payment", 1, -95000, null, "transfer", 0, 1],
         [6, "01", "Payroll", 1, 340000, null, "income", 0, 1],
         [7, "01", "Metro transit", 3, -3200, "auto_transport", "expense", 0, 1],
@@ -86,7 +87,10 @@ try {
       backfillUser(db, 1);
     }
     db.exec("COMMIT");
-    if (!occupied) console.log("Seeded " + path);
+    if (!occupied) {
+      runRecurring(db, 1, today());
+      console.log("Seeded " + path);
+    }
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;

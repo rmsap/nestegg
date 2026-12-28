@@ -14,6 +14,7 @@ import {
 import { categoryList } from "../../server/categories/categories";
 import { database } from "../../server/db/connection";
 import { goalChoices } from "../../server/goals/goals";
+import { itemForTransaction } from "../../server/recurring/items";
 import { currentUser } from "../../server/session";
 import { tagList } from "../../server/tags/tags";
 import { changeHistory } from "../../server/transactions/changes";
@@ -139,6 +140,6 @@ export default async function TransactionsPage({ searchParams }: {
     {detail && <DetailDrawer detail={detail} history={changeHistory(db, user.id, detail.id)} choices={choices} accounts={accounts} tags={tags}
       goals={goals.filter(({ accountId }) => accountId === detail.account_id ||
         accounts.some((account) => account.id === detail.account_id && account.kind === "credit_card"))} view={view} closeHref={viewHref}
-      partHref={(id) => withView({ transaction: String(id) })} />}
+      partHref={(id) => withView({ transaction: String(id) })} recurring={itemForTransaction(db, user.id, detail.id)} />}
   </>;
 }

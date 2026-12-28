@@ -42,6 +42,12 @@ import { deleteRule, orderRules, ruleList, setRuleEnabled } from "../rules/rules
 import { reportRows, tagRows } from "../reports/reports.ts";
 import { createReport, deleteReport, savedReports, updateReport } from "../reports/saved.ts";
 import { createUser, deleteUser, userAppearance } from "./users.ts";
+import { bills } from "../recurring/bills.ts";
+import {
+  accept, dismiss, end, itemDetail, itemForTransaction, link, linkChoices, monthEntries, restore, saveItem, setSkipped, suggestionCount, summaries,
+  unlink,
+} from "../recurring/items.ts";
+import { runRecurring } from "../recurring/run.ts";
 
 const key = randomBytes(32);
 const T0 = new Date("2026-11-10T12:00:00.000Z");
@@ -591,4 +597,52 @@ test("budget reads and writes stay with their user", (t) => {
   startMonth(db, a.user, "2026-12", "average", "2026-12-15");
   assert.equal(owned(db, b.user), before);
   assert.equal(loadBudget(db, b.user).mode, "category");
+});
+
+test("recurring items and bills belong to one user", (t) => {
+  const { db, a, b } = world(t);
+  const merchant = resolveMerchant(db, b.user, { description: "Bravo TV" });
+  const today = "2026-11-15";
+  db.prepare("UPDATE accounts SET kind = 'credit_card', class = 'liability', due_day = 20, minimum_payment_cents = 100 WHERE id = ?").run(b.account);
+  const input = { merchant: "Bravo TV", name: null, accountId: b.account, paysId: null, categoryId: null, type: "expense", cadence: "monthly",
+    nextDate: "2026-11-05", secondDay: null, amountCents: 700, varies: false };
+  db.prepare("UPDATE transactions SET merchant_id = ? WHERE id = ?").run(merchant, b.transaction);
+  const item = saveItem(db, b.user, null, input, today);
+  const all = () => JSON.stringify([rows(db, "SELECT * FROM recurring_items"), rows(db, "SELECT * FROM recurring_occurrences")]);
+  const before = all();
+
+  assert.equal(monthEntries(db, b.user, MONTH, today)[0].transaction_id, b.transaction);
+  assert.deepEqual(monthEntries(db, a.user, MONTH, today), []);
+  assert.deepEqual(summaries(db, a.user, today, ["active", "suggested", "ended", "dismissed"]), []);
+  assert.equal(itemDetail(db, a.user, item, today), null);
+  assert.equal(suggestionCount(db, a.user), 0);
+  assert.equal(itemForTransaction(db, a.user, b.transaction), null);
+  assert.deepEqual(linkChoices(db, a.user, item, "2026-11-05", today), []);
+  assert.deepEqual(bills(db, a.user, MONTH, today), []);
+  assert.equal(bills(db, b.user, MONTH, today).length, 1);
+
+  const mine = saveItem(db, a.user, null, { ...input, merchant: "Alpha TV", accountId: a.account }, today);
+  const snapshot = all();
+  for (const work of [
+    () => accept(db, a.user, item, today),
+    () => dismiss(db, a.user, item, { merchant: true }),
+    () => end(db, a.user, item),
+    () => restore(db, a.user, item, today),
+    () => setSkipped(db, a.user, item, "2026-11-05", true),
+    () => unlink(db, a.user, item, "2026-11-05"),
+    () => link(db, a.user, item, "2026-11-05", a.transaction),
+    () => link(db, a.user, mine, "2026-11-05", b.transaction),
+    () => saveItem(db, a.user, item, { ...input, accountId: a.account }, today),
+    () => saveItem(db, a.user, null, input, today),
+    () => saveItem(db, a.user, null, { ...input, accountId: a.account, categoryId: b.category }, today),
+    () => saveItem(db, a.user, null, { ...input, accountId: a.account, paysId: b.account }, today),
+    () => saveItem(db, a.user, mine, { ...input, merchant: "Alpha TV", accountId: a.account, paysId: b.account }, today),
+  ]) assert.throws(work, /no longer available/);
+  assert.equal(all(), snapshot);
+  runRecurring(db, a.user, today);
+  assert.equal(JSON.stringify(rows(db, "SELECT * FROM recurring_items WHERE user_id = ?", b.user)), JSON.stringify(JSON.parse(before)[0]));
+
+  deleteUser(db, b.user);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM recurring_items WHERE user_id = ?", b.user), 0);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM recurring_occurrences WHERE item_id = ?", item), 0);
 });

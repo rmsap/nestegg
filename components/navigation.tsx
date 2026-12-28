@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ChartColumn, ChartPie, Landmark, LayoutDashboard, Link2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, Target, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, ChartColumn, ChartPie, Landmark, LayoutDashboard, Link2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Repeat, Settings, Target, Wallet, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -9,13 +9,18 @@ import { Logo } from "./ui/logo";
 import { footerPages, isCurrentPage, mainPages, sidebarCookie, type Page, type PageHref } from "../lib/navigation";
 
 const icons: Record<PageHref, LucideIcon> = {
-  "/": LayoutDashboard, "/accounts": Landmark, "/transactions": ArrowLeftRight, "/cash-flow": ChartColumn, "/reports": ChartPie, "/budget": Wallet, "/goals": Target,
+  "/": LayoutDashboard, "/accounts": Landmark, "/transactions": ArrowLeftRight, "/cash-flow": ChartColumn, "/reports": ChartPie, "/budget": Wallet, "/recurring": Repeat, "/goals": Target,
   "/connections": Link2, "/settings": Settings,
 };
 
 const item = "flex min-h-10 w-full min-w-0 items-center gap-3 overflow-hidden rounded-lg px-3 font-medium text-ink hover:bg-accent aria-[current=page]:bg-accent pointer-coarse:min-h-11";
 
-export function Navigation({ initialPinned, signedIn }: { initialPinned: boolean; signedIn: boolean }) {
+export function Navigation({ initialPinned, signedIn, suggestions }: {
+  initialPinned: boolean;
+  signedIn: boolean;
+  /** Recurring items waiting for an answer. */
+  suggestions: number;
+}) {
   const pathname = usePathname();
   const [pinned, setPinned] = useState(initialPinned);
   // The page the phone menu was opened on, so that moving to another page closes it.
@@ -29,12 +34,15 @@ export function Navigation({ initialPinned, signedIn }: { initialPinned: boolean
 
   const links = (pages: readonly (Page & { href: PageHref })[]) => pages.map(({ href, label }) => {
     const Icon = icons[href];
-    return <li key={href} className="min-w-0">
-      <Link href={href} aria-label={label} className={item} aria-current={isCurrentPage(pathname, href) ? "page" : undefined}
+    const count = href === "/recurring" ? suggestions : 0;
+    return <li key={href} className="relative min-w-0">
+      <Link href={href} aria-label={label} aria-describedby={count ? "recurring-count" : undefined} className={item} aria-current={isCurrentPage(pathname, href) ? "page" : undefined}
         onClick={() => setOpenedOn(null)}>
         <Icon size={20} className="shrink-0" aria-hidden="true" />
         <span aria-hidden="true" className="whitespace-nowrap">{label}</span>
+        {count > 0 && <span aria-hidden="true" className="absolute top-1 left-7 min-w-4 rounded-full border border-line bg-surface px-1 text-center text-[.65rem] leading-4 tabular-nums">{count}</span>}
       </Link>
+      {count > 0 && <span id="recurring-count" className="sr-only">{count} to review</span>}
     </li>;
   });
 
