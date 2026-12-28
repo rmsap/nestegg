@@ -12,9 +12,10 @@ export function signIn(db: DatabaseSync, input: { username: unknown; password: u
   const username = typeof input.username === "string" ? input.username.trim() : "";
   const password = typeof input.password === "string" ? input.password : "";
   if (!username || !password || username.length > 64 || password.length > 200) return null;
-  const owner = db.prepare("SELECT id FROM users WHERE username = ?").get(username);
+  const owner = db.prepare("SELECT id, session_version FROM users WHERE username = ?").get(username);
   // Guesses from elsewhere must not keep the owner out, so a browser that has signed in before is counted alone.
-  const known = input.known && owner && Number(owner.id) === input.known.userId ? input.known : null;
+  const known = input.known && owner && Number(owner.id) === input.known.userId &&
+    Number(owner.session_version) === input.known.version ? input.known : null;
   const scope = known ? deviceScope(known.userId, known.id) : usernameScope(username);
   if ((!known && blocked(db, globalScope, now)) || blocked(db, scope, now)) return null;
   const user = authenticate(db, username, password);
