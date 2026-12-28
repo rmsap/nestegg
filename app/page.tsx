@@ -59,6 +59,7 @@ export default async function OverviewPage({ searchParams }: {
 
   return <>
     <PageHeading title="Overview" period={{ month, path: "/" }} />
+    {user.sessionId === null && <p className="mb-4 text-sm text-muted">Sign-in is off. <Link href="/settings">Set a password</Link></p>}
     <MetricGrid>
       <Metric label="Left to spend" value={planned - spent} href={"/budget?month=" + month} />
       <Metric label="Posted spending" value={spent} href={"/transactions?month=" + month} />
