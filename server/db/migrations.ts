@@ -1051,7 +1051,40 @@ export const migrations = [
       ALTER TABLE users ADD COLUMN review_done_month TEXT CHECK (length(review_done_month) = 7);
     `,
   },
+  {
+    version: 26,
+    // created lists the accounts, categories and tags an import made, so undoing it can take them away again.
+    sql: `
+      CREATE TABLE imports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        kind TEXT NOT NULL CHECK (kind IN ('transactions', 'balances')),
+        file_name TEXT NOT NULL CHECK (length(file_name) BETWEEN 1 AND 120),
+        row_count INTEGER NOT NULL CHECK (row_count >= 0),
+        created TEXT NOT NULL CHECK (json_valid(created)),
+        created_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX import_user ON imports(user_id);
+      ALTER TABLE transactions ADD COLUMN import_id INTEGER REFERENCES imports(id) ON DELETE SET NULL;
+      ALTER TABLE balance_snapshots ADD COLUMN import_id INTEGER REFERENCES imports(id) ON DELETE SET NULL;
+      CREATE INDEX transaction_import ON transactions(import_id) WHERE import_id IS NOT NULL;
+      CREATE INDEX snapshot_import ON balance_snapshots(import_id) WHERE import_id IS NOT NULL;
+      CREATE TABLE used_connect_states (
+        nonce TEXT PRIMARY KEY CHECK (length(nonce) BETWEEN 1 AND 100),
+        expires_at TEXT NOT NULL
+      ) STRICT;
+    `,
+  },
 ];
+
+/** Refreshes the planner's statistics where the tables have changed much; without them date ranges are read the slow way. */
+export function optimize(db: DatabaseSync) {
+  try {
+    db.exec("PRAGMA analysis_limit = 1000; PRAGMA optimize = 0x10002");
+  } catch {
+    // Only speed is at stake, so it must not fail the sync or import it follows.
+  }
+}
 
 export function initialize(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = OFF");

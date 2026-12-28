@@ -30,12 +30,13 @@ const joins = `LEFT JOIN goal_purchases p ON p.transaction_id = l.id
 // SQLite rows have a null prototype. Client component props need plain objects.
 const plain = (row: Record<string, unknown>) => ({ ...row, tags: JSON.parse(String(row.tags)) }) as Transaction;
 
-/** One month, hidden rows left out, for summaries. */
-export function transactions(db: DatabaseSync, userId: number, month: string) {
-  return db.prepare(`
-    SELECT ${columns} FROM ledger l ${joins}
-    WHERE l.user_id = ? AND l.date BETWEEN ? AND ? AND l.hidden = 0 ORDER BY l.date DESC, l.id ASC
-  `).all(userId, month + "-01", month + "-31").map(plain);
+/** One month, hidden rows left out, newest first; `limit` picks the rows before their columns are worked out. */
+export function transactions(db: DatabaseSync, userId: number, month: string, limit?: number) {
+  const within = (of: string) => `${of}user_id = $user AND ${of}date BETWEEN $start AND $end AND ${of}hidden = 0`;
+  const pick = limit === undefined ? within("l.")
+    : `l.id IN (SELECT id FROM ledger WHERE ${within("")} ORDER BY date DESC, id ASC LIMIT ${Number(limit)})`;
+  return db.prepare(`SELECT ${columns} FROM ledger l ${joins} WHERE ${pick} ORDER BY l.date DESC, l.id ASC`)
+    .all({ user: userId, start: month + "-01", end: month + "-31" }).map(plain);
 }
 
 export const pageSize = 50;

@@ -1,4 +1,4 @@
-import { addDays, addMonths, monthRange } from "./dates.ts";
+import { addDays, addMonths, earliestDate, latestDate, monthRange } from "./dates.ts";
 
 export const units = ["week", "month", "quarter", "year"] as const;
 export type Unit = typeof units[number];
@@ -30,6 +30,7 @@ export function shiftPeriod(key: string, unit: Unit, count: number) {
 export function parsePeriod(value: unknown, unit: Unit) {
   const patterns = { week: /^[12]\d{3}-\d{2}-\d{2}$/, month: /^[12]\d{3}-(0[1-9]|1[0-2])$/, quarter: /^[12]\d{3}-Q[1-4]$/, year: /^[12]\d{3}$/ };
   if (typeof value !== "string" || !patterns[unit].test(value)) return null;
+  if (value.slice(0, 4) < earliestDate.slice(0, 4) || value.slice(0, 4) > latestDate().slice(0, 4)) return null;
   return unit === "week" && !(Number.isFinite(Date.parse(value)) && periodOf(value, "week") === value) ? null : value;
 }
 

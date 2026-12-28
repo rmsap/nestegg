@@ -20,7 +20,7 @@ test("a report's rows open the transactions behind them with the same total", as
   expect(await figure(page, "Money out")).toBe(amount);
 });
 
-test("a flow node opens its transactions and a narrow screen scrolls the chart alone", async ({ page }) => {
+test("a flow node opens its transactions and a phone gets a flow that fits", async ({ page }) => {
   await page.goto("/reports?tab=cashflow&chart=sankey&by=group&month=2026-11");
   const flow = page.getByRole("group", { name: "Where the money came from and went" });
   const node = flow.getByRole("link", { name: /^Food: / });
@@ -31,8 +31,12 @@ test("a flow node opens its transactions and a narrow screen scrolls the chart a
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/reports?tab=cashflow&chart=sankey&month=2026-11");
-  const scroller = page.getByRole("region", { name: /scrolls sideways$/ });
-  expect(await scroller.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  // A phone draws income and its groups, with no category column and nothing to scroll.
+  const phone = page.getByRole("group", { name: "Where the money came from and went" });
+  await expect(phone.getByRole("link", { name: /^Food: / })).toBeVisible();
+  await expect(phone.getByRole("link", { name: /^Housing: / })).toBeVisible();
+  await expect(phone.getByRole("link", { name: /^Mortgage: / })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Money in" })).toBeVisible();
   await noSideways(page);
 });
 

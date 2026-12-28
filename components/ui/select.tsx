@@ -5,7 +5,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 
 export function Select({ name, options, defaultValue, placeholder = "Choose an option", required, disabled, onValueChange, "aria-label": ariaLabel }: {
   name: string;
-  options: { value: string; label: string }[];
+  /** Options sharing a group sit together under its heading. */
+  options: { value: string; label: string; group?: string }[];
   defaultValue?: string;
   placeholder?: string;
   required?: boolean;
@@ -144,6 +145,8 @@ export function Select({ name, options, defaultValue, placeholder = "Choose an o
       className="fixed z-50 w-max max-w-[min(420px,calc(100vw-24px))] list-none overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-popover"
       onClick={(event) => event.preventDefault()} onKeyDown={navigate}>
       {options.map((option, index) => <li key={option.value} role="option" aria-selected={option.value === value}>
+        {option.group && option.group !== options[index - 1]?.group &&
+          <span aria-hidden="true" className="block px-2.5 pt-2 pb-0.5 text-xs font-semibold text-muted">{option.group}</span>}
         <button type="button" ref={(node) => { items.current[index] = node; }}
           className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[5px] px-2.5 py-1.5 text-left wrap-anywhere hover:bg-accent focus-visible:bg-accent data-[selected=true]:bg-accent pointer-coarse:min-h-11"
           data-selected={option.value === value}

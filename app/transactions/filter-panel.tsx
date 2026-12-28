@@ -97,8 +97,8 @@ export function FilterPanel({ view, options, closeHref, start, base = "/transact
         {(draft.from || draft.to) && <option value="custom">Custom range</option>}
       </select>
     </Field>
-    <Field label="From"><input type="date" value={draft.from ?? ""} onChange={(event) => change({ from: event.currentTarget.value || null, month: null, preset: null })} /></Field>
-    <Field label="To"><input type="date" value={draft.to ?? ""} onChange={(event) => change({ to: event.currentTarget.value || null, month: null, preset: null })} /></Field>
+    <Field label="From"><input type="date" min="1950-01-01" value={draft.from ?? ""} onChange={(event) => change({ from: event.currentTarget.value || null, month: null, preset: null })} /></Field>
+    <Field label="To"><input type="date" min="1950-01-01" value={draft.to ?? ""} onChange={(event) => change({ to: event.currentTarget.value || null, month: null, preset: null })} /></Field>
   </>;
 
   return <Modal title="Filters" closeHref={closeHref} wide>

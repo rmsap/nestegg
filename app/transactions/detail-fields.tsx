@@ -94,7 +94,7 @@ export function AmountDateFields({ detail, accounts }: { detail: Detail; account
   return <>
     {part ? readOnly("Date", dateWords(detail.date)) : <div>
       <Field label="Date">
-        <input key={detail.date} type="date" defaultValue={detail.date} disabled={date.saving}
+        <input key={detail.date} type="date" min="1950-01-01" defaultValue={detail.date} disabled={date.saving}
           onBlur={(event) => { if (event.currentTarget.value && event.currentTarget.value !== detail.date) date.save("date", event.currentTarget.value); }} />
       </Field>
       {!manual && detail.date !== detail.synced_date && <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">

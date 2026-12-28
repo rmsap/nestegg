@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { valueCents, type SecurityType } from "../../lib/investments.ts";
-import { addDays, addMonths } from "../../lib/dates.ts";
+import { addDays, addMonths, today as localDay } from "../../lib/dates.ts";
 import { ProviderError } from "./transaction-provider.ts";
 import type { ConnectStart, ProviderAccount, ProviderAdapter, ProviderHolding, ProviderTransaction, StoredRow } from "./transaction-provider.ts";
 
@@ -36,7 +36,7 @@ const SECURITIES: { id: string; ticker: string; name: string; type: SecurityType
 ];
 
 function demoHoldings(seed: string, now: Date): ProviderHolding[] {
-  const today = day(now);
+  const today = localDay(now);
   const elapsed = (Date.parse(today) - Date.parse("2026-01-01")) / DAY;
   return SECURITIES.map((item) => {
     const noise = item.swing ? hash(seed, item.id, today) % (2 * item.swing + 1) - item.swing : 0;
@@ -103,7 +103,7 @@ function form(): ConnectStart {
 function transactions(seed: string, start: string, end: string, now: Date) {
   const out = { checking: [] as ProviderTransaction[], savings: [] as ProviderTransaction[], card: [] as ProviderTransaction[], loan: [] as ProviderTransaction[],
     brokerage: [] as ProviderTransaction[], mortgage: [] as ProviderTransaction[] };
-  const today = day(now);
+  const today = localDay(now);
   const prefix = seed.slice(0, 12) + ":";
   const todayMs = Date.parse(today + "T00:00:00Z");
   const first = Date.parse(start + "T00:00:00Z"), last = Math.min(Date.parse(end + "T00:00:00Z"), todayMs);
@@ -202,7 +202,7 @@ export const demo: ProviderAdapter = {
       ({ externalId, name: label, kind, subtype, currency: "USD", balanceCents, institution: name, lastFour: four(externalId),
         transactions: list, ...(creditLimitCents ? { creditLimitCents } : {}) });
     // Debt terms move with the calendar, so the next due date is always ahead.
-    const today = day(ctx.now);
+    const today = localDay(ctx.now);
     const dueOn = (dom: number) => {
       const month = Number(today.slice(8)) <= dom ? today.slice(0, 7) : addMonths(today.slice(0, 7), 1);
       return `${month}-${String(dom).padStart(2, "0")}`;

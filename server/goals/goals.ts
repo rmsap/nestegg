@@ -1,3 +1,4 @@
+import { isDate } from "../../lib/transaction-filters.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { categoryIconName } from "../../lib/category-icons.ts";
 import { moveSaved } from "./ledger.ts";
@@ -159,7 +160,7 @@ function checkSettings(goal: { name: string; target_cents: number | null; monthl
   }
   if (!positive(goal.monthly_cents)) throw new GoalFundingError("Enter a monthly amount greater than zero.");
   const date = goal.target_date;
-  if (date !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(date + "T00:00:00Z").toJSON()?.slice(0, 10) !== date)) {
+  if (date !== null && !isDate(date)) {
     throw new GoalFundingError("Enter a valid target date.");
   }
 }

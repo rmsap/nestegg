@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import "server-only";
 import { backfillClassification } from "../classification/backfill";
-import { initialize } from "./migrations";
+import { initialize, optimize } from "./migrations";
 
 export const dataDirectory = process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data");
 let connection: DatabaseSync | undefined;
@@ -15,6 +15,7 @@ export function database() {
     try {
       initialize(db);
       backfillClassification(db);
+      optimize(db);
       connection = db;
     } catch (error) {
       db.close();

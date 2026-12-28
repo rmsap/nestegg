@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { recordEvent } from "../events.ts";
-import { AccountError, authenticate, setPassword, WrongPasswordError } from "../users/users.ts";
+import { AccountError, authenticate, setPassword, verifyPassword, WrongPasswordError } from "../users/users.ts";
 import type { KnownDevice } from "./known-device.ts";
 import { createSession, hashToken, revokeOtherSessions, revokeSession } from "./sessions.ts";
 import {
@@ -62,4 +62,18 @@ export function changePassword(db: DatabaseSync, userId: number, input: { curren
   clearFailures(db, scope);
   db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
   return createSession(db, userId, input.device, now);
+}
+
+/** What deleting all data asks for: the word typed out, and the password when there is one. */
+export function checkErase(db: DatabaseSync, userId: number, input: { confirm: string; password: string }, now = new Date()) {
+  if (input.confirm.trim().toLowerCase() !== "delete") throw new AccountError("Type delete to confirm");
+  const hash = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(userId)?.password_hash;
+  if (!hash) return;
+  const scope = passwordChangeScope(userId);
+  if (blocked(db, scope, now)) throw new AccountError("Too many attempts. Wait a few minutes and try again");
+  if (!verifyPassword(input.password, hash)) {
+    recordFailure(db, scope, accountRule, now);
+    throw new WrongPasswordError("The password is not correct");
+  }
+  clearFailures(db, scope);
 }

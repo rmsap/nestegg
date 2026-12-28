@@ -112,6 +112,8 @@ export type ProviderAdapter = {
   transport?(settings: Record<string, string>): typeof fetch;
   // True when an existing connection can be asked to share investment and loan details.
   addsDetails?: boolean;
+  // Said before a connection is removed, when removing it costs something that does not come back.
+  removalNote?(settings: Record<string, string>): string | null;
   beginConnect(ctx: ProviderContext, existingCredential?: string, options?: { details?: boolean }): Promise<ConnectStart>;
   completeConnect(ctx: ProviderContext, payload: unknown, existingCredential?: string): Promise<{ credential: string; label: string }>;
   // The window is inclusive YYYY-MM-DD dates.

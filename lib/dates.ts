@@ -61,3 +61,15 @@ const calendar = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZon
 
 /** A stored date as words, without a time zone moving it. */
 export const dateWords = (date: string) => calendar.format(new Date(date + "T00:00:00Z"));
+
+/** The oldest date a person may enter, and the newest: the end of the tenth year ahead. */
+export const earliestDate = "1950-01-01";
+export const latestDate = (now = new Date()) => `${Number(today(now).slice(0, 4)) + 10}-12-31`;
+export const inDateRange = (date: string, now = new Date()) => date >= earliestDate && date <= latestDate(now);
+
+/** The server's local date of an instant, never the pinned one. A stored date comes back as it is. */
+export function localDate(value: Date | string) {
+  if (typeof value === "string" && value.length === 10) return value;
+  const date = new Date(value);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

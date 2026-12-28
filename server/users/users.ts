@@ -113,43 +113,63 @@ export function resetPassword(db: DatabaseSync, userId: number, password: string
   });
 }
 
+/** Removes every row a user owns but the user and its sessions. Call inside a transaction. */
+function deleteOwned(db: DatabaseSync, id: number) {
+  const run = (sql: string) => db.prepare(sql).run(id);
+  db.prepare(`DELETE FROM notification_deliveries WHERE target_id IN (SELECT id FROM notification_targets WHERE user_id = $user)
+    OR event_id IN (SELECT id FROM events WHERE user_id = $user)`).run({ $user: id });
+  db.prepare(`DELETE FROM notification_matcher_targets WHERE matcher_id IN (SELECT id FROM notification_matchers WHERE user_id = $user)
+    OR target_id IN (SELECT id FROM notification_targets WHERE user_id = $user)`).run({ $user: id });
+  run("DELETE FROM notification_targets WHERE user_id = ?");
+  run("DELETE FROM notification_matchers WHERE user_id = ?");
+  run("DELETE FROM events WHERE user_id = ?");
+  run("DELETE FROM recurring_items WHERE user_id = ?");
+  run("DELETE FROM transactions WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
+  run("DELETE FROM balance_snapshots WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
+  run("DELETE FROM recurring_goals WHERE user_id = ?");
+  run("DELETE FROM goals WHERE user_id = ?");
+  run("DELETE FROM holdings WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
+  run("DELETE FROM holding_snapshots WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
+  run("DELETE FROM securities WHERE user_id = ?");
+  run("DELETE FROM accounts WHERE user_id = ?");
+  run("DELETE FROM sync_runs WHERE connection_id IN (SELECT id FROM connections WHERE user_id = ?)");
+  run("DELETE FROM connections WHERE user_id = ?");
+  run("DELETE FROM budget_defaults WHERE user_id = ?");
+  run("DELETE FROM budget_limits WHERE user_id = ?");
+  run("DELETE FROM budget_months WHERE user_id = ?");
+  run("DELETE FROM merchant_aliases WHERE user_id = ?");
+  run("DELETE FROM merchants WHERE user_id = ?");
+  run("DELETE FROM transaction_changes WHERE user_id = ?");
+  run("DELETE FROM tags WHERE user_id = ?");
+  run("DELETE FROM rules WHERE user_id = ?");
+  run("DELETE FROM saved_reports WHERE user_id = ?");
+  run("DELETE FROM forecast_scenarios WHERE user_id = ?");
+  run("DELETE FROM dashboard_widgets WHERE user_id = ?");
+  run("DELETE FROM categories WHERE user_id = ?");
+  run("DELETE FROM user_providers WHERE user_id = ?");
+  run("DELETE FROM imports WHERE user_id = ?");
+}
+
 export function deleteUser(db: DatabaseSync, id: number) {
   inTransaction(db, () => {
     if (!db.prepare("SELECT 1 FROM users WHERE id = ?").get(id)) throw new Error("User not found");
-    const run = (sql: string) => db.prepare(sql).run(id);
-    db.prepare(`DELETE FROM notification_deliveries WHERE target_id IN (SELECT id FROM notification_targets WHERE user_id = $user)
-      OR event_id IN (SELECT id FROM events WHERE user_id = $user)`).run({ $user: id });
-    db.prepare(`DELETE FROM notification_matcher_targets WHERE matcher_id IN (SELECT id FROM notification_matchers WHERE user_id = $user)
-      OR target_id IN (SELECT id FROM notification_targets WHERE user_id = $user)`).run({ $user: id });
-    run("DELETE FROM notification_targets WHERE user_id = ?");
-    run("DELETE FROM notification_matchers WHERE user_id = ?");
-    run("DELETE FROM events WHERE user_id = ?");
-    run("DELETE FROM recurring_items WHERE user_id = ?");
-    run("DELETE FROM transactions WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
-    run("DELETE FROM balance_snapshots WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
-    run("DELETE FROM recurring_goals WHERE user_id = ?");
-    run("DELETE FROM goals WHERE user_id = ?");
-    run("DELETE FROM holdings WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
-    run("DELETE FROM holding_snapshots WHERE account_id IN (SELECT id FROM accounts WHERE user_id = ?)");
-    run("DELETE FROM securities WHERE user_id = ?");
-    run("DELETE FROM accounts WHERE user_id = ?");
-    run("DELETE FROM sync_runs WHERE connection_id IN (SELECT id FROM connections WHERE user_id = ?)");
-    run("DELETE FROM connections WHERE user_id = ?");
-    run("DELETE FROM budget_defaults WHERE user_id = ?");
-    run("DELETE FROM budget_limits WHERE user_id = ?");
-    run("DELETE FROM budget_months WHERE user_id = ?");
-    run("DELETE FROM merchant_aliases WHERE user_id = ?");
-    run("DELETE FROM merchants WHERE user_id = ?");
-    run("DELETE FROM transaction_changes WHERE user_id = ?");
-    run("DELETE FROM tags WHERE user_id = ?");
-    run("DELETE FROM rules WHERE user_id = ?");
-    run("DELETE FROM saved_reports WHERE user_id = ?");
-    run("DELETE FROM forecast_scenarios WHERE user_id = ?");
-    run("DELETE FROM dashboard_widgets WHERE user_id = ?");
-    run("DELETE FROM categories WHERE user_id = ?");
-    run("DELETE FROM user_providers WHERE user_id = ?");
-    run("DELETE FROM sessions WHERE user_id = ?");
-    run("DELETE FROM users WHERE id = ?");
+    deleteOwned(db, id);
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+    db.prepare("DELETE FROM users WHERE id = ?").run(id);
+  });
+}
+
+/** Deletes the user's data and leaves the user as a new one: same sign-in, currency and look. The caller confirms first. */
+export function eraseData(db: DatabaseSync, userId: number) {
+  if (!db.prepare("SELECT 1 FROM users WHERE id = ?").get(userId)) throw new Error("User not found");
+  inTransaction(db, () => {
+    deleteOwned(db, userId);
+    db.prepare(`UPDATE users SET review_mode = 'uncertain', count_pending = 1, budget_mode = 'category', debt_extra_cents = 0,
+      review_done_month = NULL WHERE id = ?`).run(userId);
+    addDefaultMatcher(db, userId);
+    addDefaultCategories(db, userId);
+    addDefaultTags(db, userId);
+    recordEvent(db, { severity: "notice", type: "data.erased", actor: "owner", userId, message: "All data deleted" });
   });
 }
 

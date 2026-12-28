@@ -69,7 +69,7 @@ export function ItemForm({ item, next, date, accounts, payable, choices, merchan
           <Select name="cadence" aria-label="How often" defaultValue={item?.cadence ?? "monthly"}
             options={cadences.map((value) => ({ value, label: cadenceLabels[value] }))} />
         </Field>
-        <Field label="Next date"><input type="date" name="next" required defaultValue={next ?? date} /></Field>
+        <Field label="Next date"><input type="date" min="1950-01-01" name="next" required defaultValue={next ?? date} /></Field>
       </div>
       <Field label="Second day of the month, for twice a month">
         <input name="secondDay" type="number" min={1} max={31} defaultValue={item ? otherDay(item, next) ?? "" : ""} />

@@ -102,7 +102,7 @@ export default async function RecurringGoalPage({ params, searchParams }: {
   if (query.edit === "entry") {
     open = dialog("Add entry", "entry", "Add entry", <>
       <Field label="Amount"><input name="amount" inputMode="decimal" required /></Field>
-      <Field label="Date"><input name="date" type="date" required max={now} defaultValue={now} /></Field>
+      <Field label="Date"><input name="date" type="date" min="1950-01-01" required max={now} defaultValue={now} /></Field>
       <Switch name="withdrawal" label="Withdrawal" />
     </>);
   } else if (query.edit === "amount") {

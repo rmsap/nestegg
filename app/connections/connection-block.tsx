@@ -34,7 +34,7 @@ export function FixAction({ connection }: { connection: ConnectionRow }) {
     : <form action={syncNow}>{hidden(connection)}<Button type="submit" variant="primary" size="sm">Sync now</Button></form>;
 }
 
-export function ConnectionBlock({ connection, status, providerName, accounts, runs, now, addsDetails }: {
+export function ConnectionBlock({ connection, status, providerName, accounts, runs, now, addsDetails, removalNote }: {
   connection: ConnectionRow;
   status: ConnectionStatus;
   providerName: string;
@@ -42,6 +42,7 @@ export function ConnectionBlock({ connection, status, providerName, accounts, ru
   runs: SyncRunRow[];
   now: Date;
   addsDetails: boolean;
+  removalNote: string | null;
 }) {
   const on = Boolean(connection.enabled);
   const failed = status === "Failed";
@@ -77,6 +78,7 @@ export function ConnectionBlock({ connection, status, providerName, accounts, ru
         <div className="absolute start-0 z-1 mt-1 w-[min(260px,calc(100vw-68px))] rounded-lg border border-line bg-surface p-3.5 wrap-anywhere shadow-popover">
           <strong>Remove {connection.label}?</strong>
           <p className="text-sm text-muted">Its accounts and transactions stay in Nestegg and stop updating.</p>
+          {removalNote && <p className="mt-1 text-sm text-caution">{removalNote}</p>}
           <form className="mt-2" action={removeConnection}>
             {hidden(connection)}
             <Button type="submit" variant="danger" size="sm">Remove connection</Button>

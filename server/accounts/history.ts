@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { daysBetween, dateList, estimatable } from "../../lib/accounts.ts";
-import { addDays } from "../../lib/dates.ts";
+import { addDays, earliestDate, localDate } from "../../lib/dates.ts";
 import { accounts, type Account } from "./queries.ts";
 
 export type AccountHistory = {
@@ -45,7 +45,7 @@ export function history(db: DatabaseSync, userId: number, { today, start }: { to
     const recorded = [...snapshots.get(account.id) ?? []];
     // The current balance is what today shows, whether or not a snapshot says so yet.
     if (account.balance_cents !== null) {
-      const asOf = account.balance_as_of?.slice(0, 10);
+      const asOf = account.balance_as_of && localDate(account.balance_as_of);
       if (!recorded.length) recorded.push({ date: asOf && asOf < today ? asOf : today, cents: account.balance_cents });
       else if (recorded.at(-1)!.date === today) recorded[recorded.length - 1] = { date: today, cents: account.balance_cents };
     }
@@ -56,7 +56,9 @@ export function history(db: DatabaseSync, userId: number, { today, start }: { to
   });
 
   const earliest = prepared.reduce((least, { known }) => known && known < least ? known : least, today);
-  const from = start && start < today ? start : start ? today : earliest;
+  const asked = start && start < today ? start : start ? today : earliest;
+  // One row per day, so a stray old date must not stretch the list by centuries.
+  const from = asked < earliestDate ? earliestDate : asked;
   const dates = dateList(from, today);
 
   return {

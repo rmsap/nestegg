@@ -14,8 +14,8 @@ type Line = {
   type: SecurityType | "rest"; accountId: number;
 };
 
-const columns = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7rem_8rem]";
-const figure = "hidden text-right tabular-nums md:block";
+const columns = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 xl:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem_7.5rem_7rem_8rem]";
+const figure = "hidden text-right tabular-nums xl:block";
 
 const signed = (cents: number) => (cents > 0 ? "+" : cents < 0 ? "-" : "") + money(Math.abs(cents));
 
@@ -71,13 +71,13 @@ export function HoldingsPanel({ data, group, groupHref, holdingHref }: {
             <span className="min-w-0">
               <span className="block truncate font-medium">{line.title}</span>
               {line.detail && <span className="block truncate text-sm text-muted">{line.detail}</span>}
-              {line.quantity && <span className="block text-sm text-muted tabular-nums md:hidden">{line.quantity} at {line.price}</span>}
+              {line.quantity && <span className="block text-sm text-muted tabular-nums xl:hidden">{line.quantity} at {line.price}</span>}
             </span>
             <span className={figure}><span className="sr-only">Quantity </span>{line.quantity}</span>
             <span className={figure}><span className="sr-only">Price </span>{line.price}</span>
             <span className="text-right tabular-nums">
               <span className="sr-only">Value </span>{money(line.value)}
-              {line.cost !== null && <span className="block text-sm md:hidden"><Gain value={line.value} cost={line.cost} /></span>}
+              {line.cost !== null && <span className="block text-sm xl:hidden"><Gain value={line.value} cost={line.cost} /></span>}
             </span>
             <span className={figure}>{line.type !== "rest" && <><span className="sr-only">Cost </span>{line.cost === null ? <span className="text-muted">Unknown</span> : money(line.cost)}</>}</span>
             <span className={figure}>{line.type !== "rest" && <><span className="sr-only">Gain </span><Gain value={line.value} cost={line.cost} /></>}</span>

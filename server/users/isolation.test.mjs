@@ -204,6 +204,8 @@ test("every by-id write on another user's row behaves like a missing id and chan
   const repair = await beginConnection(db, b.user, key, demo, { connectionId: b.connection, now: T0 });
   const payload = { name: "Hijack", scenario: "healthy" };
   assert.equal(await completeConnection(db, b.user, key, demo, issued.state, { ...payload, name: "Bravo Second" }, { now: T0 }) > 0, true);
+  // A state completes one attempt, so it cannot be replayed within its half hour.
+  assert.equal(await messageAsync(() => completeConnection(db, b.user, key, demo, issued.state, payload, { now: T0 })), EXPIRED);
   const before = owned(db, b.user);
   const stored = db.prepare("SELECT credential_encrypted FROM connections WHERE id = ?").get(b.connection).credential_encrypted;
 

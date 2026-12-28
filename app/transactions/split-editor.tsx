@@ -3,12 +3,13 @@
 import { Split, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "../../components/ui/button";
+import { Select } from "../../components/ui/select";
 import type { CategoryChoice } from "../../lib/category-choices";
 import { money, parseAmount, uncategorized } from "../../lib/finance";
 import { evenParts, maxParts, minParts } from "../../lib/splits";
 import type { Part } from "../../server/transactions/queries";
 import { saveTransactionSplit } from "./actions";
-import { CategoryOptions } from "./category-options";
+import { categorySelectOptions } from "./category-options";
 
 type Draft = { key: number; id?: number; amount: string; category: string; memo: string };
 
@@ -65,10 +66,10 @@ export function SplitEditor({ parentId, total, category, parts, choices }: {
     {draft.map((part, index) => <div key={part.key} className="grid grid-cols-[7rem_minmax(0,1fr)_auto] gap-2">
       <input inputMode="decimal" aria-label={`Part ${index + 1} amount`} value={part.amount} className="text-right tabular-nums"
         onChange={(event) => change(part.key, { amount: event.currentTarget.value })} />
-      <select aria-label={`Part ${index + 1} category`} value={part.category} onChange={(event) => change(part.key, { category: event.currentTarget.value })}>
-        <option value="">{uncategorized}</option>
-        <CategoryOptions choices={choices.filter((choice) => !choice.disabled || String(choice.id) === part.category)} value={(choice) => choice.id} />
-      </select>
+      <Select name={`part-${part.key}`} aria-label={`Part ${index + 1} category`} defaultValue={part.category} placeholder={uncategorized}
+        options={[{ value: "", label: uncategorized },
+          ...categorySelectOptions(choices.filter((choice) => !choice.disabled || String(choice.id) === part.category))]}
+        onValueChange={(value) => change(part.key, { category: value })} />
       <button type="button" aria-label={`Remove part ${index + 1}`} disabled={draft.length <= minParts}
         className="grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:size-11"
         onClick={() => setDraft(draft.filter((other) => other.key !== part.key))}>

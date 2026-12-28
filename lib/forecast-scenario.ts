@@ -30,7 +30,7 @@ export const assumptions: Record<keyof Overrides, { label: string; kind: Kind; m
 
 const whole = (value: unknown, min: number, max: number): value is number => Number.isInteger(value) && Number(value) >= min && Number(value) <= max;
 const money = (value: unknown) => whole(value, 0, limits.cents);
-const year = (value: unknown) => whole(value, 1900, 2200);
+const year = (value: unknown) => whole(value, 1950, 2200);
 const named = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= 60;
 
 /** One event with only its own fields, or null when anything about it is out of range. */

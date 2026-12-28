@@ -1,3 +1,4 @@
+import { earliestDate, latestDate } from "./dates.ts";
 import { categoryHierarchy } from "./categories.ts";
 import { periodOf, periodRange, periodsBetween, units, type Unit } from "./periods.ts";
 import { dateRange, maxIds, parseFilter, serializeFilter, transactionsHref, type Params, type TransactionFilter } from "./transaction-filters.ts";
@@ -137,8 +138,10 @@ export type Bucket = Totals & { key: string; from: string; to: string; rows: num
 export function trend(rows: Row[], filter: TransactionFilter, today: string, unit: Unit): Bucket[] {
   const dates = rows.map((row) => row.date).sort();
   const range = dateRange(filter, today);
-  const start = range.start ?? dates[0];
-  let end = range.end ?? dates.at(-1);
+  // A row already stored from outside the range people may enter must not push recent ones off the end.
+  const within = (date: string | undefined) => date === undefined ? date : [earliestDate, date, latestDate()].sort()[1];
+  const start = within(range.start ?? dates[0]);
+  let end = within(range.end ?? dates.at(-1));
   const reached = [today, dates.at(-1) ?? today].sort()[1];
   if (start && start <= reached && end && end > reached) end = reached;
   if (!start || !end || start > end) return [];

@@ -11,7 +11,7 @@ import type { CategoryChoice } from "../../lib/category-choices";
 import { uncategorized } from "../../lib/finance";
 import type { AccountChoice, Named } from "../../server/transactions/choices";
 import { addManualTransaction } from "./actions";
-import { CategoryOptions } from "./category-options";
+import { categorySelectOptions } from "./category-options";
 
 export function AddForm({ accounts, choices, tags, date, view, closeHref }: {
   accounts: AccountChoice[];
@@ -29,20 +29,22 @@ export function AddForm({ accounts, choices, tags, date, view, closeHref }: {
     name, value: values[name],
     onChange: (event: { currentTarget: { value: string } }) => setValues({ ...values, [name]: event.currentTarget.value }),
   });
+  // A home or a car has a value, not transactions.
+  const open = accounts.filter((account) => !account.closed && account.kind !== "property" && account.kind !== "vehicle");
   const manual = accounts.some((account) => String(account.id) === accountId && account.manual);
 
   return <Modal title="Add transaction" closeHref={closeHref}>
-    {accounts.length === 0 ? <div className="grid gap-3">
+    {open.length === 0 ? <div className="grid gap-3">
       <p className="text-sm">Add an account first</p>
       <div><ButtonLink href="/connections" size="sm">Go to Connections</ButtonLink></div>
     </div> : <form action={submit} className="grid gap-3">
       <input type="hidden" name="view" value={view} />
       <Field label="Account">
         <Select name="account" required placeholder="Choose an account" onValueChange={setAccountId}
-          options={accounts.map((account) => ({ value: String(account.id), label: account.name }))} />
+          options={open.map((account) => ({ value: String(account.id), label: account.name }))} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Date"><input type="date" required {...field("date")} /></Field>
+        <Field label="Date"><input type="date" min="1950-01-01" required {...field("date")} /></Field>
         <Field label="Merchant"><input required maxLength={80} {...field("merchant")} /></Field>
         <Field label="Direction">
           <Select name="direction" defaultValue="out" options={[{ value: "out", label: "Money out" }, { value: "in", label: "Money in" }]} />
@@ -50,10 +52,9 @@ export function AddForm({ accounts, choices, tags, date, view, closeHref }: {
         <Field label="Amount"><input inputMode="decimal" required placeholder="0.00" {...field("amount")} /></Field>
       </div>
       <Field label="Category">
-        <select {...field("category")}>
-          <option value="">{uncategorized}</option>
-          <CategoryOptions choices={choices.filter((choice) => !choice.disabled)} value={(choice) => choice.id} />
-        </select>
+        <Select name="category" defaultValue={values.category} placeholder={uncategorized}
+          options={[{ value: "", label: uncategorized }, ...categorySelectOptions(choices.filter((choice) => !choice.disabled))]}
+          onValueChange={(category) => setValues({ ...values, category })} />
       </Field>
       <Field label="Memo (optional)"><input maxLength={500} {...field("memo")} /></Field>
       {tags.length > 0 && <fieldset>

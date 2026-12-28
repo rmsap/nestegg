@@ -67,7 +67,7 @@ export function TransactionRow({ transaction, href, categoryChoices, goalChoices
   }
 
   return <div data-row={id} aria-current={active ? "true" : undefined}
-    className="grid cursor-pointer grid-cols-[1.5rem_2rem_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_7rem_7.5rem_1.75rem] items-center gap-x-2.5 gap-y-1 border-t border-line px-1 py-1.5 wrap-anywhere hover:bg-inset aria-[current=true]:bg-accent max-lg:grid-cols-[1.5rem_2rem_minmax(0,1.3fr)_minmax(0,1.2fr)_5rem_7rem_1.75rem] pointer-coarse:max-lg:grid-cols-[1.5rem_2rem_minmax(0,1.2fr)_minmax(0,1.2fr)_auto_7rem_2.75rem] compact:grid-cols-[1.5rem_minmax(0,1fr)_auto_1.75rem]"
+    className="grid cursor-pointer grid-cols-[1.5rem_2rem_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_7rem_7.5rem_1.75rem] items-center gap-x-2.5 gap-y-1 border-t border-line px-1 py-1.5 wrap-anywhere hover:bg-inset aria-[current=true]:bg-accent max-lg:grid-cols-[1.5rem_2rem_minmax(0,1.2fr)_minmax(9rem,1.2fr)_3rem_7rem_1.75rem] pointer-coarse:max-lg:grid-cols-[1.5rem_2rem_minmax(0,1.2fr)_minmax(0,1.2fr)_auto_7rem_2.75rem] compact:grid-cols-[1.5rem_minmax(0,1fr)_auto_1.75rem]"
     onClick={(event) => {
       if (event.target instanceof Element && !event.target.closest("button, a, input, select, label, [data-row-panel], [data-popover]") &&
         !window.getSelection()?.toString()) router.push(href, { scroll: false });

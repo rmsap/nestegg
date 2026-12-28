@@ -36,7 +36,7 @@ export function GoalFields({ accounts, goal }: {
       <Field label={manual ? "Target amount (optional)" : "Target amount"}>
         <input name="target" type="number" min="0.01" max="1000000" step="0.01" required={!manual} defaultValue={goal?.target} />
       </Field>
-      <Field label="Target date (optional)"><input name="targetDate" type="date" defaultValue={goal?.targetDate} /></Field>
+      <Field label="Target date (optional)"><input name="targetDate" type="date" min="1950-01-01" defaultValue={goal?.targetDate} /></Field>
       <Field label="Monthly plan (optional)">
         <input name="monthly" type="number" min="0.01" max="1000000" step="0.01" defaultValue={goal?.monthly} />
       </Field>

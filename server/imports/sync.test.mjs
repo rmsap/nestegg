@@ -388,3 +388,32 @@ test("sync fills in types and limits but leaves the user's name, type, limit and
   });
   assert.deepEqual(rows("SELECT balance_cents, source FROM balance_snapshots"), [{ balance_cents: 1, source: "manual" }]);
 });
+
+test("an unexpected error is logged for the server's owner without any secret in it", async (t) => {
+  const { adapter, sync, id, db, one } = setup(t);
+  replaceCredential(db, 1, key, id, JSON.stringify({ accessToken: "inner-token-123456" }));
+  const logged = t.mock.method(console, "error", () => {});
+  adapter.error = new TypeError("bad response for inner-token-123456 at https://user:hunter2@bank.invalid/x");
+  await assert.rejects(sync(), { message: "Sync failed" });
+  const text = logged.mock.calls[0].arguments.join(" ");
+  assert.match(text, /TypeError: bad response for \[redacted\] at https:\/\/\[redacted\]@bank\.invalid/);
+  assert.ok(!text.includes("inner-token") && !text.includes("hunter2"));
+  assert.equal(one("SELECT last_error FROM connections").last_error, "Sync failed");
+});
+
+test("a late evening sync records the server's date, not the next one", async (t) => {
+  const zone = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  t.after(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+  const { adapter, sync, rows } = setup(t);
+  adapter.accounts = [account()];
+  const evening = new Date("2026-11-11T02:30:00.000Z");
+  await sync(evening);
+  assert.equal(adapter.calls[0].window.end, "2026-11-10");
+  assert.deepEqual(rows("SELECT date FROM balance_snapshots"), [{ date: "2026-11-10" }]);
+  await sync(later(1, evening));
+  assert.equal(adapter.calls[1].window.start, "2026-10-31");
+});
