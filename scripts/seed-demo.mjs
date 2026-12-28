@@ -5,6 +5,7 @@ import { today } from "../lib/dates.ts";
 import { addDefaultCategories } from "../server/categories/defaults.ts";
 import { backfillUser } from "../server/classification/backfill.ts";
 import { initialize } from "../server/db/migrations.ts";
+import { seedBalances } from "./demo-balances.mjs";
 import { seedHistory } from "./demo-history.mjs";
 
 const directory = process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data");
@@ -42,11 +43,16 @@ try {
     } else {
       const ids = seedCategories();
       db.exec(`
-        INSERT INTO accounts (id, user_id, name, kind, class, balance_cents) VALUES
-          (1, 1, 'Everyday checking', 'bank', 'asset', 485000),
-          (2, 1, 'High-yield savings', 'bank', 'asset', 1645000),
-          (3, 1, 'Rewards card', 'credit_card', 'liability', 245000),
-          (4, 1, 'Manual investment account', 'investment', 'asset', 2400000);
+        INSERT INTO accounts (id, user_id, name, kind, subtype, class, balance_cents) VALUES
+          (1, 1, 'Everyday checking', 'bank', 'checking', 'asset', 485000),
+          (2, 1, 'High-yield savings', 'bank', 'savings', 'asset', 1645000),
+          (3, 1, 'Rewards card', 'credit_card', 'credit_card', 'liability', 245000),
+          (4, 1, 'Manual investment account', 'investment', 'brokerage', 'asset', 2400000),
+          (5, 1, 'Maple Court house', 'property', 'primary_home', 'asset', 42500000),
+          (6, 1, 'Hatchback', 'vehicle', 'car', 'asset', 1850000),
+          (7, 1, 'Home loan', 'loan', 'mortgage', 'liability', 29800000);
+        UPDATE accounts SET credit_limit_cents = 800000, due_day = 21 WHERE id = 3;
+        UPDATE accounts SET secured_by_account_id = 5, apr_bps = 575, minimum_payment_cents = 185000, due_day = 1 WHERE id = 7;
         INSERT INTO budget_months (user_id, month, expected_income_cents) VALUES (1, '2026-11', 680000);
         INSERT INTO goals (user_id, account_id, name, target_cents, saved_cents, funding_mode) VALUES
           (1, 2, 'Emergency fund', 1500000, 1000000, 'refillable'), (1, 2, 'A week away', 400000, 225000, 'one-time');
@@ -75,6 +81,8 @@ try {
       }
       // November 2026 is exactly the rows above; the history fills the months around it.
       seedHistory(db, ids, today(), "2026-11");
+      db.prepare("UPDATE accounts SET balance_as_of = ?").run(today());
+      seedBalances(db, today());
       backfillUser(db, 1);
     }
     db.exec("COMMIT");

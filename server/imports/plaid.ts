@@ -13,6 +13,12 @@ const AUTH = new Set([
   "INVALID_MFA", "ITEM_LOCKED", "PASSWORD_RESET_REQUIRED", "USER_SETUP_REQUIRED",
 ]);
 const KINDS: Record<string, ProviderAccount["kind"]> = { depository: "bank", credit: "credit_card", loan: "loan", investment: "investment", brokerage: "investment" };
+const SUBTYPES: Record<string, string> = {
+  checking: "checking", savings: "savings", "money market": "money_market", cd: "cd", "cash management": "checking",
+  "credit card": "credit_card", "line of credit": "line_of_credit",
+  brokerage: "brokerage", "401k": "retirement_401k", ira: "ira", roth: "roth_ira", hsa: "hsa", "529": "college_529", "crypto exchange": "crypto",
+  mortgage: "mortgage", auto: "auto", student: "student", consumer: "personal", "home equity": "home_equity",
+};
 const LOW = new Set(["low", "unknown"]);
 
 const NOT_READY = "Plaid is still preparing this connection's transactions";
@@ -123,10 +129,14 @@ function account(raw: unknown, institution: string): ProviderAccount {
   if (!currency) throw invalid("Plaid account has no ISO currency");
   const balance = balances.current ?? balances.available;
   const lastFour = text(row.mask);
+  const subtype = SUBTYPES[String(row.subtype)];
+  const kind = KINDS[String(row.type)] ?? "other";
   return {
-    externalId, name, kind: KINDS[String(row.type)] ?? "other", currency, institution, transactions: [],
+    externalId, name, kind, currency, institution, transactions: [],
     balanceCents: balance === null || balance === undefined ? null : cents(balance),
     ...(lastFour ? { lastFour } : {}),
+    ...(subtype ? { subtype } : {}),
+    ...(kind === "credit_card" && typeof balances.limit === "number" && balances.limit >= 0 ? { creditLimitCents: cents(balances.limit) } : {}),
   };
 }
 

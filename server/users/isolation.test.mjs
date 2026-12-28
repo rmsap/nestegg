@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { accounts } from "../accounts/queries.ts";
+import { history, netWorthSign, total } from "../accounts/history.ts";
+import { createAccount, deleteAccount, deleteValue, moveAccount, secureLoan, setClosed, setValue, updateAccount } from "../accounts/mutations.ts";
+import { accountContents, accounts, findAccount, valueHistory } from "../accounts/queries.ts";
 import { createSession, findSession, revokeSession, sessionList } from "../auth/sessions.ts";
 import { budgetIncome, categories, uncategorizedSpending } from "../budget/queries.ts";
 import { insertCategory, removeCategory, updateCategories } from "../budget/mutations.ts";
@@ -130,6 +132,12 @@ test("every read returns only the asking user's rows", (t) => {
     const ids = (list) => list.map((item) => item.id);
     assert.deepEqual(ids(accounts(db, me.user)), rows(db, "SELECT id FROM accounts WHERE user_id = ? ORDER BY id", me.user).map((row) => row.id));
     assert.ok(!ids(accounts(db, me.user)).includes(other.account));
+    assert.equal(findAccount(db, me.user, other.account), null);
+    assert.deepEqual(valueHistory(db, me.user, other.account), []);
+    assert.equal(accountContents(db, me.user, other.account), null);
+    const past = history(db, me.user, { today: "2026-11-30" });
+    assert.deepEqual(past.accounts.map((item) => item.account.id).sort(), ids(accounts(db, me.user)).sort());
+    assert.equal(total(past, netWorthSign).values.at(-1), 1000);
     const list = categories(db, me.user, MONTH);
     assert.deepEqual(list.map((item) => [item.id, item.name, item.limit_cents, item.spent, item.activity]),
       me === a ? [[a.category, "Alpha Food", 5000, 700, 1]] : [[b.category, "Bravo Food", 5000, 700, 1]]);
@@ -154,6 +162,7 @@ test("every read returns only the asking user's rows", (t) => {
     assert.equal(userAppearance(db, me.user).color, "#245e49");
   }
   assert.deepEqual(accounts(db, GONE), []);
+  assert.deepEqual(history(db, GONE, { today: "2026-11-30" }).accounts, []);
   assert.deepEqual(categories(db, GONE, MONTH), []);
   assert.deepEqual(transactions(db, GONE, MONTH), []);
   assert.deepEqual(connectionList(db, GONE), []);
@@ -211,6 +220,35 @@ test("every by-id write on another user's row behaves like a missing id and chan
   assert.equal(decrypt(key, "connection-credential", db.prepare("SELECT credential_encrypted FROM connections WHERE id = ?").get(b.connection).credential_encrypted),
     decrypt(key, "connection-credential", stored));
   assert.equal(owned(db, b.user), before);
+});
+
+test("another user's account cannot be changed, valued, linked, closed, moved or deleted", (t) => {
+  const { db, a, b } = world(t);
+  const home = createAccount(db, b.user, { name: "Bravo home", kind: "property", valueCents: 500 }, "2026-11-15");
+  const loan = createAccount(db, b.user, { name: "Bravo loan", kind: "loan", valueCents: 100 }, "2026-11-15");
+  const mine = createAccount(db, a.user, { name: "Alpha loan", kind: "loan", valueCents: 100 }, "2026-11-15");
+  const before = owned(db, b.user);
+  const gone = /no longer available/;
+  const change = { name: "Mine now", subtype: null, institution: null, notes: null, hidden: true, excludeFromNetWorth: true,
+    excludeTransactions: true, creditLimitCents: null, aprBps: null, minimumPaymentCents: null, plannedPaymentCents: null, dueDay: null,
+    statementBalanceCents: null, statementDate: null, securedById: null };
+  for (const id of [home, GONE]) {
+    for (const work of [
+      () => updateAccount(db, a.user, id, change),
+      () => setValue(db, a.user, id, { date: "2026-11-01", valueCents: 1 }, "2026-11-15"),
+      () => deleteValue(db, a.user, id, "2026-11-15"),
+      () => setClosed(db, a.user, id, true, "2026-11-15"),
+      () => deleteAccount(db, a.user, id, 0),
+      () => moveAccount(db, a.user, id, "up"),
+      () => secureLoan(db, a.user, mine, id),
+      () => updateAccount(db, a.user, mine, { ...change, securedById: id }),
+      () => createAccount(db, a.user, { name: "Sneak", kind: "loan", valueCents: 1, securedById: id }, "2026-11-15"),
+    ]) assert.throws(work, gone);
+  }
+  assert.throws(() => secureLoan(db, a.user, loan, null), gone);
+  assert.equal(owned(db, b.user), before);
+  deleteUser(db, b.user);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM accounts WHERE user_id = ?", b.user), 0);
 });
 
 test("two users can each have a category with the same name and a budget for the same month", (t) => {

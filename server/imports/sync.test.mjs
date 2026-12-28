@@ -372,3 +372,19 @@ test("a scheduled sync is attributed to the scheduler and stores its job run", a
   assert.equal(one("SELECT job_run_id FROM sync_runs").job_run_id, 5);
   assert.equal(one("SELECT actor FROM events WHERE type = 'sync.completed'").actor, "scheduler");
 });
+
+test("sync fills in types and limits but leaves the user's name, type, limit and typed values alone", async (t) => {
+  const { db, adapter, sync, one, rows } = setup(t);
+  adapter.accounts = [account([], { kind: "credit_card", subtype: "credit_card", creditLimitCents: 500000 })];
+  await sync(T0);
+  assert.deepEqual(one("SELECT provider_subtype, provider_credit_limit_cents FROM accounts"), { provider_subtype: "credit_card", provider_credit_limit_cents: 500000 });
+  db.exec(`UPDATE accounts SET display_name = 'Mine', subtype = 'charge_card', credit_limit_cents = 100, notes = 'kept', hidden = 1;
+    UPDATE balance_snapshots SET balance_cents = 1, source = 'manual'`);
+  adapter.accounts = [account([], { kind: "credit_card", name: "Renamed", subtype: "nonsense", creditLimitCents: null })];
+  await sync(new Date("2026-11-10T18:00:00.000Z"));
+  assert.deepEqual(one("SELECT name, display_name, subtype, credit_limit_cents, notes, hidden, provider_subtype, provider_credit_limit_cents FROM accounts"), {
+    name: "Renamed", display_name: "Mine", subtype: "charge_card", credit_limit_cents: 100, notes: "kept", hidden: 1,
+    provider_subtype: null, provider_credit_limit_cents: 500000,
+  });
+  assert.deepEqual(rows("SELECT balance_cents, source FROM balance_snapshots"), [{ balance_cents: 1, source: "manual" }]);
+});

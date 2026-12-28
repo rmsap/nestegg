@@ -172,6 +172,12 @@ test("accounts map type, mask, balance and currency, and empty accounts are stil
   ]);
   const byId = Object.fromEntries(result.map((account) => [account.externalId, account]));
   assert.equal(byId["a-bank"].lastFour, "0001");
+  const typed = await fetchWith([], [
+    acct("c", "credit", { subtype: "credit card", balances: { current: 5, limit: 2500.5, iso_currency_code: "USD" } }),
+    acct("r", "investment", { subtype: "401k" }), acct("s", "depository", { subtype: "unheard of" }),
+  ]);
+  assert.deepEqual(typed.map((account) => [account.subtype, account.creditLimitCents]),
+    [["credit_card", 250050], ["retirement_401k", undefined], [undefined, undefined]]);
   assert.equal(byId["a-card"].lastFour, undefined);
   assert.equal(byId["a-card"].balanceCents, 50000);
   assert.equal(byId["a-avail"].balanceCents, 1250);

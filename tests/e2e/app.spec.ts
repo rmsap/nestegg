@@ -9,9 +9,9 @@ test("overview, accounts and goals show seeded totals and support sidebar naviga
   await expect(page.getByText("Whole Foods Market")).toBeVisible();
 
   await navigation.getByRole("link", { name: "Accounts" }).click();
-  await expect(page.getByRole("heading", { name: "Bank Accounts" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Credit Cards" })).toBeVisible();
-  await expect(page.getByText("$42,850.00")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cash", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Credit cards", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Net worth" }).getByText("$188,350.00", { exact: true }).first()).toBeVisible();
   await navigation.getByRole("link", { name: "Goals" }).click();
   const goal = page.getByRole("progressbar", { name: "Emergency fund" });
   await expect(goal).toHaveAttribute("value", "1000000");

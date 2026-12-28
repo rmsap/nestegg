@@ -1,5 +1,6 @@
 import { ChevronRight, RefreshCw } from "lucide-react";
 import { Button, ButtonLink, buttonClass } from "../../components/ui/button";
+import { isAccountKind, kinds } from "../../lib/accounts";
 import { dateTime, ago } from "../../lib/dates";
 import { money } from "../../lib/finance";
 import type { ConnectionRow, LinkedAccount, SyncRunRow } from "../../server/connections/queries";
@@ -8,9 +9,6 @@ import { removeConnection, syncNow, toggleConnection } from "./actions";
 import { StatusDot } from "./status-dot";
 
 const runStatus: Record<string, string> = { ok: "Succeeded", failed: "Failed", running: "Running" };
-const kinds: Record<string, string> = {
-  bank: "Bank account", credit_card: "Credit card", loan: "Loan", investment: "Investment", other: "Other",
-};
 
 const hidden = (connection: ConnectionRow) => <input type="hidden" name="connection" value={connection.id} />;
 
@@ -21,7 +19,7 @@ export function AccountList({ accounts }: { accounts: LinkedAccount[] }) {
       <div className="min-w-0 wrap-anywhere">
         {account.name}
         {account.last_four && <span className="text-muted"> •••• {account.last_four}</span>}
-        <span className="text-muted"> · {kinds[account.kind] ?? "Other"}</span>
+        <span className="text-muted"> · {isAccountKind(account.kind) ? kinds[account.kind].name : "Other"}</span>
       </div>
       {account.balance_cents === null
         ? <span className="text-sm whitespace-nowrap text-muted">Balance unavailable</span>

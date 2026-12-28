@@ -161,13 +161,15 @@ export const demo: ProviderAdapter = {
     const rows = transactions(seed, window.start, window.end, ctx.now);
     const four = (kind: string) => String(hash(seed, kind, "four") % 10000).padStart(4, "0");
     const base = (kind: string, floor: number, span: number) => floor + (hash(seed, kind, "balance") % span) * 100;
-    const account = (externalId: string, label: string, kind: ProviderAccount["kind"], balanceCents: number, list: ProviderTransaction[]): ProviderAccount =>
-      ({ externalId, name: label, kind, currency: "USD", balanceCents, institution: name, lastFour: four(externalId), transactions: list });
+    const account = (externalId: string, label: string, kind: ProviderAccount["kind"], subtype: string, balanceCents: number,
+      list: ProviderTransaction[], creditLimitCents?: number): ProviderAccount =>
+      ({ externalId, name: label, kind, subtype, currency: "USD", balanceCents, institution: name, lastFour: four(externalId),
+        transactions: list, ...(creditLimitCents ? { creditLimitCents } : {}) });
     return [
-      account(id("checking"), "Everyday Checking", "bank", base("checking", 300000, 2000), rows.checking),
-      account(id("savings"), "Rainy Day Savings", "bank", base("savings", 1200000, 5000), rows.savings),
-      account(id("card"), "Rewards Card", "credit_card", base("card", 40000, 1500), rows.card),
-      account(id("loan"), "Auto Loan", "loan", base("loan", 1500000, 3000), rows.loan),
+      account(id("checking"), "Everyday Checking", "bank", "checking", base("checking", 300000, 2000), rows.checking),
+      account(id("savings"), "Rainy Day Savings", "bank", "savings", base("savings", 1200000, 5000), rows.savings),
+      account(id("card"), "Rewards Card", "credit_card", "credit_card", base("card", 40000, 1500), rows.card, 750000),
+      account(id("loan"), "Auto Loan", "loan", "auto", base("loan", 1500000, 3000), rows.loan),
     ];
   },
 };

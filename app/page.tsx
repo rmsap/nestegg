@@ -11,7 +11,7 @@ import { budgetTotals, categories, monthSpending, uncategorizedSpending } from "
 import { addMonths, daysInMonth, today } from "../lib/dates";
 import { currentMonth, monthLabel, reportingMonth } from "../lib/reporting";
 import { cumulativeSpending } from "../lib/spending";
-import { accounts, knownNetWorth } from "../server/accounts/queries";
+import { accounts, inNetWorth, knownNetWorth } from "../server/accounts/queries";
 import { transactions } from "../server/transactions/queries";
 import { preferences } from "../server/users/preferences";
 import { database } from "../server/db/connection";
@@ -55,7 +55,7 @@ export default async function OverviewPage({ searchParams }: {
   const days = Math.max(daysInMonth(month), daysInMonth(previous));
   const dayValues = (values: number[]) => Array.from({ length: days }, (_, index) => values[index] ?? null);
   const hasSpending = [...current, ...last].some((value) => value !== 0);
-  const accountList = accounts(db, user.id);
+  const accountList = accounts(db, user.id).filter(inNetWorth);
   const hasBalances = accountList.some((account) => account.balance_cents !== null);
   const allBalances = accountList.every((account) => account.balance_cents !== null);
 
