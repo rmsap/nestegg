@@ -130,6 +130,7 @@ export function deleteUser(db: DatabaseSync, id: number) {
     run("DELETE FROM accounts WHERE user_id = ?");
     run("DELETE FROM sync_runs WHERE connection_id IN (SELECT id FROM connections WHERE user_id = ?)");
     run("DELETE FROM connections WHERE user_id = ?");
+    run("DELETE FROM budget_defaults WHERE user_id = ?");
     run("DELETE FROM budget_limits WHERE user_id = ?");
     run("DELETE FROM budget_months WHERE user_id = ?");
     run("DELETE FROM merchant_aliases WHERE user_id = ?");
