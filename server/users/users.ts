@@ -145,6 +145,7 @@ export function deleteUser(db: DatabaseSync, id: number) {
     run("DELETE FROM rules WHERE user_id = ?");
     run("DELETE FROM saved_reports WHERE user_id = ?");
     run("DELETE FROM forecast_scenarios WHERE user_id = ?");
+    run("DELETE FROM dashboard_widgets WHERE user_id = ?");
     run("DELETE FROM categories WHERE user_id = ?");
     run("DELETE FROM user_providers WHERE user_id = ?");
     run("DELETE FROM sessions WHERE user_id = ?");

@@ -240,3 +240,18 @@ test("upgrading a populated version 22 database adds investment storage and leav
   assert.deepEqual(row("SELECT notices, details_requested_at FROM connections"), { notices: null, details_requested_at: null });
   assert.equal(row("SELECT COUNT(*) AS n FROM holdings").n, 0);
 });
+
+test("upgrading a populated version 24 database adds overview storage and keeps every user", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("PRAGMA foreign_keys = OFF");
+  for (const migration of migrations.slice(0, 24)) db.exec(migration.sql);
+  db.exec("PRAGMA user_version = 24; PRAGMA foreign_keys = ON");
+  connect(db);
+  const rows = (sql) => db.prepare(sql).all().map((row) => ({ ...row }));
+  const before = rows("SELECT * FROM users ORDER BY id");
+  initialize(db);
+  assert.deepEqual(rows("SELECT * FROM users ORDER BY id"), before.map((row) => ({ ...row, review_done_month: null })));
+  assert.deepEqual(rows("SELECT * FROM dashboard_widgets"), []);
+  assert.throws(() => db.exec("INSERT INTO dashboard_widgets (user_id, widget, side, position) VALUES (1, 'budget', 'middle', 0)"), /CHECK/);
+});

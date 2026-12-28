@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeftRight, ChartColumn, ChartPie, ChartSpline, Landmark, LayoutDashboard, Link2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Repeat, Settings, Target, TrendingUp, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, ChartColumn, ChartPie, ChartSpline, Landmark, LayoutDashboard, Link2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Repeat, Search, Settings, Target, TrendingUp, Wallet, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { signOut } from "../app/sign-in/actions";
+import { CommandPalette, openPalette } from "./command-palette";
 import { Logo } from "./ui/logo";
 import { footerPages, isCurrentPage, mainPages, sidebarCookie, type Page, type PageHref } from "../lib/navigation";
 
@@ -31,6 +32,8 @@ export function Navigation({ initialPinned, signedIn, suggestions }: {
     document.cookie = `${sidebarCookie}=${pinned ? "" : "pinned"}; path=/; max-age=${pinned ? 0 : 31_536_000}; samesite=lax`;
     setPinned(!pinned);
   }
+
+  const search = () => window.dispatchEvent(new Event(openPalette));
 
   const links = (pages: readonly (Page & { href: PageHref })[]) => pages.map(({ href, label }) => {
     const Icon = icons[href];
@@ -64,6 +67,10 @@ export function Navigation({ initialPinned, signedIn, suggestions }: {
         <Logo />
         <span aria-hidden="true" className="whitespace-nowrap">nestegg</span>
       </Link>
+      <button type="button" aria-label="Search everything" onClick={search}
+        className="ms-auto hidden size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-accent compact:grid">
+        <Search size={20} aria-hidden="true" />
+      </button>
       <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="main-navigation"
         className="hidden size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-accent compact:grid"
         onClick={() => setOpenedOn(open ? null : pathname)}>
@@ -71,7 +78,15 @@ export function Navigation({ initialPinned, signedIn, suggestions }: {
       </button>
     </div>
     <nav id="main-navigation" aria-label="Main navigation" className={`mt-4 flex flex-1 flex-col justify-between gap-4 compact:mt-2 compact:gap-2 ${open ? "" : "compact:hidden"}`}>
-      <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">{links(mainPages)}</ul>
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
+        <li className="min-w-0 compact:hidden">
+          <button type="button" aria-label="Search everything" title="Search (Ctrl K)" aria-keyshortcuts="Meta+K Control+K" className={`${item} cursor-pointer`} onClick={search}>
+            <Search size={20} className="shrink-0" aria-hidden="true" />
+            <span aria-hidden="true" className="whitespace-nowrap">Search</span>
+          </button>
+        </li>
+        {links(mainPages)}
+      </ul>
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-1 compact:border-t compact:border-line compact:pt-2">
         {links(footerPages)}
         {signedIn && <li className="min-w-0">
@@ -91,5 +106,6 @@ export function Navigation({ initialPinned, signedIn, suggestions }: {
         </li>
       </ul>
     </nav>
+    <CommandPalette />
   </aside>;
 }
