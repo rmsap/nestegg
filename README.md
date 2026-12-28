@@ -1,83 +1,96 @@
 # Nestegg
 
-Nestegg is a local budgeting prototype built with Next.js App Router, TypeScript, and SQLite. Pages open on the current month. The seed loads sample accounts and activity for November 2026, so step back to that month to see them, or connect the Demo Bank for recent activity. Categories, monthly limits, accounts, and transaction reviews are saved in `data/nestegg.sqlite`.
+Nestegg is a self-hosted personal finance app. It runs on your own machine, keeps its data in one SQLite file there, and syncs bank and card accounts through a provider you give your own keys to. Built with Next.js, TypeScript and Node's built-in SQLite.
 
-## Run locally
+## Run it
 
-Use Node.js 22.14 or later and npm. From the project directory on Windows PowerShell:
+You need Node.js 22.14 or later.
 
-```powershell
-npm.cmd install
-npm.cmd run seed:demo
-npm.cmd run dev
+```sh
+npm install
+npm run build
+npm start
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The development and start scripts bind to loopback. Use fictional data during this phase.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Both `npm start` and `npm run dev` listen on loopback only.
+
+To look around with fictional data, run `npm run seed:demo` before starting, or connect Demo Bank under **Connections**. The seeded accounts and activity are centred on November 2026.
+
+## What is in it
+
+- **Overview**: the month at a glance, with widgets you can reorder or hide, a monthly review, and a command palette for search and navigation.
+- **Accounts**: balances and their history, net worth over time, manual values for homes, vehicles, valuables and anything else, and loans linked to what secures them.
+- **Transactions**: search and filters, splits, tags, bulk edits, change history, manual entries, and CSV export of what you are looking at.
+- **Rules, categories and merchants**: rename, categorize, tag, hide, split or mark for review automatically.
+- **Cash flow and Reports**: income and spending by category, group, merchant, account or tag, with a flow chart, trends, saved reports and CSV.
+- **Budget**: category or flex budgeting, rollovers and a year view.
+- **Recurring**: bills and income found in your history, as a list and a calendar.
+- **Goals**: saving toward a target, repeating contributions such as a yearly retirement limit, and paying down debt.
+- **Investments** and **Forecast**: holdings and performance, and a long-range net worth projection with events and scenarios.
+- **Settings, Data**: export, one-time import of past records, and deleting all your data.
+
+There are no email or push notifications yet, no installable app shell and no Docker image.
 
 ## Sign-in
 
-A new instance is open to anyone who can reach it. Set a username and password under **Settings** to require sign-in; do this before connecting a real bank. Sessions end after 30 days without use, and after 90 days in any case. **Settings** also changes the password and lists signed-in devices.
+A new instance is open to anyone who can reach it. Set a username and password under **Settings, Sign-in** before connecting a real bank. Sessions end after 30 days without use, and after 90 days in any case. The same screen changes the password and lists signed-in devices.
 
-If you forget the password, run `npm run reset-password` on the server, or `npm run reset-password -- <username>` when there is more than one user. It asks for the new password on the terminal and signs every device out. Set `NESTEGG_DATA_DIR` if the app uses another data directory.
+If you forget the password, run `npm run reset-password` on the server, or `npm run reset-password -- <username>` when there is more than one user. It asks for the new password on the terminal and signs every device out.
 
-The sidebar opens on hover; **Keep open** pins it on that device, and on a phone it becomes a menu. Use the arrows beside the month to move between months. **Overview** charts this month's spending against last month's.
+Each user's records, provider keys and settings are kept apart from every other's.
 
-Open **Budget** and press **+** to add a category. Click a category name or budget to edit it, press Enter to save or Escape to cancel, or click away to save a valid change. The color dot opens a color picker, and the **⋯** menu contains parent selection and deletion. Deleting a category with transactions requires a destination category. **Transactions** supports search, category filters, and review.
+## Bank connections
 
-On **Goals**, choose a funding account for each goal. Nestegg automatically splits available cash among that account’s unfinished goals when you create a goal or sync the account. Set an optional **Cash buffer** to keep money available for other expenses. Existing reservations stay in place if a withdrawal creates a shortfall, and funding resumes when the balance covers the reservations and buffer.
+Open **Connections**, enter your provider keys under the provider's settings, and add a connection. Plaid and the built-in Demo Bank are available. Enabled connections sync on the provider's interval while the server runs; `npm run sync` syncs them all once from the command line, and `NESTEGG_SCHEDULER=0` turns the timer off.
 
-Use the goal icon beside a posted expense in **Transactions** to spend from a goal. Card and debit purchases count immediately. One-time goals pause funding when spending starts and release unused funds when closed. Refillable goals build back up as funds become available.
+On Plaid's free plan, removing a connection does not give its slot back. Re-authorize a connection to fix a sign-in.
 
-The app and seed command use the same database. The seed leaves existing records intact. Set `NESTEGG_DATA_DIR` only when you want to point the app or seed command at a different directory.
+## Your data
 
-```powershell
-npm.cmd run typecheck
-npm.cmd run build
-```
+Everything lives in `data/`, or in the directory named by `NESTEGG_DATA_DIR`:
 
-## Tests
+- `nestegg.sqlite`, the database
+- `secret.key`, the key that encrypts bank credentials and provider keys, created on first use
 
-Run the unit and SQLite integration suite with `npm test`. Tests live alongside the code they exercise in `lib/`, `server/`, and `scripts/`. The browser specs live in `tests/e2e/`.
+Back the two up together. Without the key the stored credentials cannot be read. `NESTEGG_SECRET_KEY` (base64 of 32 bytes) replaces the key file.
 
-To run the browser suite locally:
+### Export
 
-```powershell
-npx.cmd playwright install chromium
-npm.cmd run build
-npm.cmd run test:e2e
-```
+**Settings, Data** downloads transactions as CSV, balance history as CSV, or everything you own as JSON. Password hashes, sessions, bank credentials, provider settings and notification secrets are never included. Transactions can also be exported from the Transactions page with its current filters.
 
-Playwright starts the production build on port 3100 with a fresh demo database in a temporary directory. Provider tests use fixtures and mocked HTTP, and the browser suite uses Demo Bank. The Tests workflow runs both suites on pull requests.
+### Import history
 
-## Linting and formatting
+**Settings, Data** reads a CSV of past transactions or balances from another app, once. It is a way to bring history with you, not to keep an account up to date; that is what connections do. You map the columns and accounts, see a preview with any problem rows and likely duplicates, and can undo the whole import afterwards. Files are limited to 10 MB and 50,000 rows and are not kept.
 
-- `npm.cmd run lint` checks the whole app with ESLint. GitHub Actions checks changed files on pull requests. Warnings and errors fail either check.
-- `npm.cmd run format` formats the code with Prettier. Use `npm.cmd run format:check` to check formatting without writing files.
-
-## Code layout
-
-- `app/` contains the App Router pages and shared layout. Budget and Transactions each own their form actions. The overview lives at `/`.
-- `components/` contains shared presentation such as navigation, headings, metrics, and the activity list. `components/ui/` holds the shared controls and `components/charts/` the server-rendered SVG charts; their geometry is in `lib/charts.ts`.
-- `server/budget/` and `server/transactions/` contain SQLite queries and writes for each feature. The form actions parse input and delegate to these modules.
-- `server/db/` handles the SQLite connection and numbered migrations. `server/accounts/` reads persisted accounts, and `server/goals/` stores savings goals. `scripts/seed-demo.mjs` loads sample rows separately.
+Dates you enter anywhere run from 1950 to ten years ahead.
 
 ## Deployment
 
-- Each project partner runs one independent instance on their own tailnet, with a separate database, owner sign-in, bank connections, secrets, and backups.
-- Before connecting a real bank, turn on sign-in and add certificate configuration for the selected provider. Serve over HTTPS so the session cookie is marked Secure.
-- Ubuntu Server on a mini PC is the preferred first deployment target. Check the host architecture and build the matching image. Use `linux/amd64` for an x86-64 mini PC and `linux/arm64` for a 64-bit ARM host. Each host can serve its own HTTPS address through Tailscale Serve.
+Run it on a machine you control and reach it over your own network, for example with Tailscale Serve. Serve it over HTTPS so that the session cookie is marked Secure. The import screen sends the whole file in one request, so a proxy in front needs to allow bodies of 11 MB.
 
-This prototype uses Node's built-in SQLite driver and USD integer cents. The project plan covers the remaining work, including account sync, history, goal allocations, CSV workflows, PWA installation, Docker, and Tailscale.
+## Development
 
-### Transaction providers
+```sh
+npm run dev
+npm run typecheck
+npm test
+npm run lint
+npm run format
+npx playwright install chromium
+npm run build && npm run test:e2e
+```
 
-`server/imports/transaction-provider.ts` defines the adapter contract and the normalized accounts and transactions an adapter returns, and `server/imports/providers.ts` registers adapters by provider key. An adapter has four operations: begin and complete a connection, fetch accounts for a date window, and optionally disconnect. Each provider's settings are stored encrypted. `server/imports/sync.ts` syncs one connection: it fetches a date window with the decrypted credential and settings, then imports the batch atomically. A built-in demo provider generates deterministic accounts and transactions, including pending rows and failure scenarios, so the whole flow works without a bank. A new provider implements the adapter contract, passes `server/imports/adapter-contract.mjs`, and registers itself. Account identity is scoped to the connection and transaction identity to the imported account. A connection switch leaves both sets of records available under their own identities, so overlapping history needs explicit reconciliation.
+Unit tests sit beside the code in `lib/`, `server/` and `scripts/`. Browser tests are in `tests/e2e/` and run the production build against a seeded temporary database on port 3100. CI runs types, tests, the build and the browser tests on each pull request, and lints the files it changes.
 
-Enabled connections sync automatically on each provider's interval while the server is running. Set `NESTEGG_SCHEDULER=0` to turn the scheduler off. `npm run sync` syncs every enabled connection once from the command line, or one connection when given its ID.
+### Layout
 
-Posted expenses appear in Uncategorized until assigned. A pending transaction that posts under the same provider ID updates in place. If the provider assigns a different ID on posting, the posted item counts once. The old pending item disappears from the ledger once a later sync no longer returns it.
+- `app/`: pages and their form actions. Pages read the database while rendering.
+- `components/`: shared controls in `ui/`, server-rendered SVG charts in `charts/`.
+- `lib/`: pure calculations and input parsing.
+- `server/`: queries and writes by feature, each taking the database and the user. `server/db/` holds the numbered migrations, `server/imports/` the provider adapters and sync engine, `server/data/` export and import.
 
-Stored credentials are encrypted with a key from `NESTEGG_SECRET_KEY` (base64 of 32 bytes) or, when that is unset, from `data/secret.key`, which is created on first use. Back the key up together with the database. Without it the stored credentials cannot be decrypted.
+### Adding a provider
 
-- [Project plan](docs/PROJECT_PLAN.md)
-- [Original interface mock](docs/UI_MOCKS.html)
+`server/imports/transaction-provider.ts` defines the contract: begin and complete a connection, fetch accounts and transactions for a date window, and optionally disconnect. An adapter owns authentication, paging and sign conversion and never touches the database. It passes `server/imports/adapter-contract.mjs`, is registered in `server/imports/providers.ts` and gets a row in the `providers` table through a migration.
+
+The original [project plan](docs/PROJECT_PLAN.md) and [interface mock](docs/UI_MOCKS.html) are kept for reference.

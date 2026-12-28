@@ -1,3 +1,4 @@
+import { today } from "../../lib/dates.ts";
 import { formatDecimal, parseDecimal, valueCents, type SecurityType } from "../../lib/investments.ts";
 import { call, cents, invalid, negate, object, text, type Json } from "./plaid-client.ts";
 import { ProviderError } from "./transaction-provider.ts";
@@ -95,7 +96,7 @@ async function holdings(ctx: ProviderContext, accessToken: string, accounts: Map
       quantity: before ? formatDecimal(parseDecimal(before.quantity)! + parseDecimal(quantity)!) : quantity,
       price, valueCents: value + (before?.valueCents ?? 0),
       costBasisCents: before && (before.costBasisCents === null || cost === undefined) ? null : cost === undefined ? null : cost + (before?.costBasisCents ?? 0),
-      asOf: day(row.institution_price_as_of) ?? ctx.now.toISOString().slice(0, 10),
+      asOf: day(row.institution_price_as_of) ?? today(ctx.now),
     });
   }
   for (const account of merge(response, accounts, build, "investment")) {

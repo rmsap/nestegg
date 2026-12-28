@@ -1,8 +1,8 @@
-import { ListFilter, Plus, ReceiptText, Search, X } from "lucide-react";
+import { CalendarDays, Check, Download, ListChecks, ListFilter, Plus, ReceiptText, Search, X } from "lucide-react";
 import Link from "next/link";
 import { PageHeading } from "../../components/page-heading";
 import { Amount } from "../../components/ui/amount";
-import { Button, ButtonLink } from "../../components/ui/button";
+import { Button, buttonClass, ButtonLink } from "../../components/ui/button";
 import { EmptyState } from "../../components/ui/empty-state";
 import { Panel } from "../../components/ui/panel";
 import { categoryChoices } from "../../lib/category-choices";
@@ -80,23 +80,31 @@ export default async function TransactionsPage({ searchParams }: {
         { href: transactionsHref({ ...filter, review: "needs" }), label: "Needs review", current: reviewing },
       ]}
       period={filter.month ? { month: filter.month, path: "/transactions", filters: serializeFilter({ ...filter, month: null }) } : undefined}
-      action={<div className="flex flex-wrap gap-2">
-        <ButtonLink size="sm" scroll={false} href={transactionsHref(filter, selecting ? {} : { select: "1" })}>{selecting ? "Done" : "Select"}</ButtonLink>
-        <ButtonLink size="sm" variant="primary" scroll={false} href={withView({ add: "1" })}><Plus size={14} aria-hidden="true" />Add</ButtonLink>
+      action={<div className="flex flex-wrap gap-2 compact:gap-1">
+        <ButtonLink size="sm" scroll={false} href={transactionsHref(filter, selecting ? {} : { select: "1" })}>
+          {/* An icon on a phone, so the heading and its actions share a row. */}
+          {selecting ? <Check size={14} aria-hidden="true" className="hidden compact:block" /> : <ListChecks size={14} aria-hidden="true" className="hidden compact:block" />}
+          <span className="compact:sr-only">{selecting ? "Done" : "Select"}</span>
+        </ButtonLink>
+        <ButtonLink size="sm" variant="primary" scroll={false} href={withView({ add: "1" })}><Plus size={14} aria-hidden="true" /><span className="compact:sr-only">Add</span></ButtonLink>
       </div>} />
 
     {one("notice") && <p className="mb-3 rounded-lg bg-accent px-2.5 py-1.5 text-sm" role="status">{one("notice")}</p>}
     {one("transaction") && !detail && <p className="mb-3 rounded-lg bg-accent px-2.5 py-1.5 text-sm" role="status">That transaction is no longer available</p>}
 
-    <div className="mb-3 flex flex-wrap items-center gap-2">
-      <form action="/transactions" role="search" className="flex min-w-0 flex-[1_1_220px] items-center gap-2">
+    <div className="mb-3 flex flex-wrap items-center gap-2 compact:flex-nowrap compact:gap-1.5">
+      <form action="/transactions" role="search" className="flex min-w-0 flex-[1_1_220px] items-center gap-2 compact:flex-1">
         {searchFields.map(([name, value], index) => <input key={index} type="hidden" name={name} value={value} />)}
         <input key={filter.q} type="search" name="q" aria-label="Search" placeholder="Merchant, memo, category or amount" defaultValue={filter.q}
-          maxLength={100} className="w-full max-w-[360px]" />
-        <Button type="submit" size="sm" aria-label="Run search"><Search size={15} aria-hidden="true" /></Button>
+          maxLength={100} className="w-full max-w-[360px] compact:min-w-0" />
+        <Button type="submit" size="sm" aria-label="Run search" className="compact:sr-only"><Search size={15} aria-hidden="true" /></Button>
       </form>
-      <ButtonLink size="sm" scroll={false} href={withView({ filters: "date" })}>Date</ButtonLink>
-      <ButtonLink size="sm" scroll={false} href={withView({ filters: "1" })}><ListFilter size={14} aria-hidden="true" />Filters</ButtonLink>
+      <ButtonLink size="sm" scroll={false} href={withView({ filters: "date" })} className="shrink-0 pointer-coarse:min-w-11">
+        <CalendarDays size={14} aria-hidden="true" className="hidden compact:block" /><span className="compact:sr-only">Date</span>
+      </ButtonLink>
+      <ButtonLink size="sm" scroll={false} href={withView({ filters: "1" })} className="shrink-0 pointer-coarse:min-w-11"><ListFilter size={14} aria-hidden="true" /><span className="compact:sr-only">Filters</span></ButtonLink>
+      <a href={`/settings/data/export/transactions${view ? `?${view}` : ""}`} download aria-label="Export these transactions as CSV"
+        className={buttonClass({ size: "sm", className: "shrink-0 text-ink! no-underline pointer-coarse:min-w-11" })}><Download size={14} aria-hidden="true" /><span className="compact:hidden">Export</span></a>
     </div>
 
     {filtered && <ul className="mb-3 flex flex-wrap items-center gap-2" aria-label="Active filters">

@@ -61,7 +61,7 @@ export default async function GoalPage({ params, searchParams }: {
       {amounts.length > 0 && <div className="flex flex-wrap gap-2">
         {amounts.map((cents) => <Button key={cents} type="submit" size="sm" name="quick" value={cents} formNoValidate>Add {money(cents)}</Button>)}
       </div>}
-      <Field label="Date"><input name="date" type="date" required max={now} defaultValue={now} /></Field>
+      <Field label="Date"><input name="date" type="date" min="1950-01-01" required max={now} defaultValue={now} /></Field>
     </GoalDialog>;
   } else if (open && edit === "settings") dialog = <EditGoalDialog goal={goal} accounts={editableAccounts(db, user.id)} notice={notice} home={home} />;
   else if (open && edit === "release") dialog = <ReleaseFundsDialog goal={goal} account={account} notice={notice} home={home} />;

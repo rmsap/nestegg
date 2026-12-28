@@ -19,7 +19,7 @@ export function ValueDialog({ accountId, title, label, today, entry, closeHref }
       <Field label={label}>
         <input name="value" required inputMode="decimal" placeholder="0.00" defaultValue={entry ? (entry.balance_cents / 100).toFixed(2) : ""} />
       </Field>
-      <Field label="On"><input type="date" name="date" required max={today} defaultValue={entry?.date ?? today} /></Field>
+      <Field label="On"><input type="date" min="1950-01-01" name="date" required max={today} defaultValue={entry?.date ?? today} /></Field>
     </ActionForm>
   </Modal>;
 }

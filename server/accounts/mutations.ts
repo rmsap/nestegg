@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { classOf, isAccountKind, securable, validSubtype, type AccountKind } from "../../lib/accounts.ts";
-import { today } from "../../lib/dates.ts";
+import { localDate, today } from "../../lib/dates.ts";
 import { isDate } from "../../lib/transaction-filters.ts";
 import { recordEvent } from "../events.ts";
 import { allocateGoalFunds } from "../goals/goals.ts";
@@ -35,24 +35,24 @@ function checkName(name: string) {
 
 function checkValue(cents: number | null, date: string, today: string) {
   if (cents === null || !Number.isSafeInteger(cents) || Math.abs(cents) > LIMIT) throw new AccountError("Enter a valid amount.");
-  if (!isDate(date) || date > today) throw new AccountError("Enter a date no later than today.");
+  if (!isDate(date) || date > today) throw new AccountError("Enter a date from 1950 to today.");
   return cents;
 }
 
 const record = (db: DatabaseSync, accountId: number, date: string, cents: number) =>
   db.prepare(`INSERT INTO balance_snapshots (account_id, date, balance_cents, source) VALUES (?, ?, ?, 'manual')
-    ON CONFLICT(account_id, date) DO UPDATE SET balance_cents = excluded.balance_cents, source = 'manual'`).run(accountId, date, cents);
+    ON CONFLICT(account_id, date) DO UPDATE SET balance_cents = excluded.balance_cents, source = 'manual', import_id = NULL`).run(accountId, date, cents);
 
 /** Keeps the balance an account already shows before anything older is recorded beside it. */
-function keepCurrent(db: DatabaseSync, account: Owned, today: string) {
+export function keepCurrent(db: DatabaseSync, account: Owned, today: string) {
   if (account.balance_cents === null) return;
   if (db.prepare("SELECT 1 FROM balance_snapshots WHERE account_id = ?").get(account.id)) return;
-  const asOf = account.balance_as_of?.slice(0, 10);
+  const asOf = account.balance_as_of && localDate(account.balance_as_of);
   record(db, account.id, asOf && asOf < today ? asOf : today, account.balance_cents);
 }
 
 /** A manual balance is the newest recorded one. */
-function settle(db: DatabaseSync, userId: number, account: Owned) {
+export function settle(db: DatabaseSync, userId: number, account: Owned) {
   const latest = db.prepare("SELECT date, balance_cents FROM balance_snapshots WHERE account_id = ? ORDER BY date DESC LIMIT 1").get(account.id);
   if (!latest) return;
   db.prepare("UPDATE accounts SET balance_cents = ?, balance_as_of = ? WHERE id = ? AND user_id = ?")

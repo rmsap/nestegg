@@ -80,8 +80,10 @@ export default async function ReportsPage({ searchParams }: {
 
   const drawn = () => {
     if (empty) {
-      return <EmptyState icon={ChartPie} title={chips.length ? "Nothing matches these filters" : "Nothing to report yet"}
-        action={chips.length
+      // With no records at all, the filters are not what is in the way.
+      const filtering = chips.length > 0 && Boolean(db.prepare("SELECT 1 FROM ledger WHERE user_id = ? LIMIT 1").get(user.id));
+      return <EmptyState icon={ChartPie} title={filtering ? "Nothing matches these filters" : "Nothing to report yet"}
+        action={filtering
           ? <ButtonLink size="sm" href={reportHref(state, { filter: emptyFilter() })}>Clear filters</ButtonLink>
           : <ButtonLink size="sm" href="/connections">Go to Connections</ButtonLink>} />;
     }
@@ -121,15 +123,20 @@ export default async function ReportsPage({ searchParams }: {
     }))} />;
   };
 
+  // On a phone these join the toolbar, so the controls take two rows.
+  const actions = <>
+    <ButtonLink size="sm" scroll={false} href={reportHref(state, {}, { ...keep, save: "1" })} className="shrink-0 pointer-coarse:min-w-11">
+      <Save size={14} aria-hidden="true" /><span className="compact:sr-only">{current ? "Edit saved" : "Save"}</span>
+    </ButtonLink>
+    <a className={buttonClass({ size: "sm", className: "shrink-0 text-ink! pointer-coarse:min-w-11" })} href={`/reports/export?${view}`} download>
+      <Download size={14} aria-hidden="true" /><span className="compact:sr-only">CSV</span>
+    </a>
+  </>;
+
   return <>
     <PageHeading title="Reports"
       tabs={(Object.keys(tabs) as Tab[]).map((key) => ({ href: reportHref(state, { tab: key, chart: tabCharts[key][0] }), label: tabs[key], current: key === tab }))}
-      action={<div className="flex flex-wrap gap-2">
-        <ButtonLink size="sm" scroll={false} href={reportHref(state, {}, { ...keep, save: "1" })}><Save size={14} aria-hidden="true" />{current ? "Edit saved" : "Save"}</ButtonLink>
-        <a className={buttonClass({ size: "sm", className: "text-ink!" })} href={`/reports/export?${view}`} download>
-          <Download size={14} aria-hidden="true" />CSV
-        </a>
-      </div>} />
+      action={<div className="flex flex-wrap gap-2 compact:hidden">{actions}</div>} />
 
     {one("notice") && <p className="mb-3 rounded-lg bg-accent px-2.5 py-1.5 text-sm" role="status">{one("notice")}</p>}
 
@@ -143,8 +150,9 @@ export default async function ReportsPage({ searchParams }: {
 
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <ButtonLink size="sm" scroll={false} href={reportHref(state, {}, { ...keep, filters: "date" })}>Date</ButtonLink>
-      <ButtonLink size="sm" scroll={false} href={reportHref(state, {}, { ...keep, filters: "1" })}><ListFilter size={14} aria-hidden="true" />Filters</ButtonLink>
+      <ButtonLink size="sm" scroll={false} href={reportHref(state, {}, { ...keep, filters: "1" })}><ListFilter size={14} aria-hidden="true" /><span className="compact:sr-only">Filters</span></ButtonLink>
       <Segmented label="Chart" items={tabCharts[tab].map((key) => ({ href: reportHref(state, { chart: key }, keep), label: charts[key], current: key === chart }))} />
+      <div className="hidden gap-2 compact:ms-auto compact:flex">{actions}</div>
       {chart === "trend"
         ? <Segmented label="Interval" items={units.map((unit) => ({ href: reportHref(state, { unit }, keep), label: unitWords[unit], current: unit === report.unit }))} />
         : <Segmented label="Group by" items={chartDimensions(chart).map((key) => ({ href: reportHref(state, { by: key }, keep), label: dimensions[key], current: key === by }))} />}

@@ -6,3 +6,8 @@ export function CategoryOptions({ choices, value }: { choices: CategoryChoice[];
     {choices.filter((choice) => choice.group === group).map((choice) => <option key={choice.id} value={value(choice)}>{choice.name}</option>)}
   </optgroup>);
 }
+
+/** The same, as options for the shared Select. */
+export const categorySelectOptions = (choices: CategoryChoice[]) =>
+  [...new Set(choices.map((choice) => choice.group))].flatMap((group) =>
+    choices.filter((choice) => choice.group === group).map((choice) => ({ value: String(choice.id), label: choice.name, group })));

@@ -1,3 +1,4 @@
+import { isDate } from "../../lib/transaction-filters.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { categoryIconName } from "../../lib/category-icons.ts";
 import { money } from "../../lib/finance.ts";
@@ -113,7 +114,7 @@ export function recurringProgress(db: DatabaseSync, userId: number, today: strin
       l.original_description AS description, l.pending, l.hidden, l.counted, t.activity
     FROM ledger l JOIN transactions t ON t.id = l.id LEFT JOIN categories k ON k.id = l.category_id AND k.user_id = l.user_id
     WHERE l.user_id = $user AND (l.type = 'transfer'
-      OR l.account_id IN (SELECT account_id FROM recurring_goals WHERE user_id = $user AND source = 'account')
+      OR (l.amount_cents > 0 AND l.account_id IN (SELECT account_id FROM recurring_goals WHERE user_id = $user AND source = 'account'))
       OR l.merchant_id IN (SELECT merchant_id FROM recurring_goals WHERE user_id = $user AND source = 'merchant')
       OR l.category_id IN (SELECT c.id FROM categories c JOIN recurring_goals g ON g.user_id = c.user_id AND g.source = 'category'
         AND (c.id = g.category_id OR c.parent_id = g.category_id) WHERE c.user_id = $user)
@@ -321,7 +322,7 @@ export function deleteRecurring(db: DatabaseSync, userId: number, id: number) {
 }
 
 function checkDate(date: string, today: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(date + "T00:00:00Z").toJSON()?.slice(0, 10) !== date || date > today) {
+  if (!isDate(date) || date > today) {
     throw new GoalFundingError("Enter a date no later than today.");
   }
 }

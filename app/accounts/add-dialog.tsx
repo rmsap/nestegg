@@ -48,7 +48,7 @@ export function AddDialog({ kind, today, assets }: {
       <details>
         <summary className="w-fit cursor-pointer text-sm pointer-coarse:min-h-11"><Plus size={14} aria-hidden="true" className="me-1.5 inline" />Add an earlier value</summary>
         <div className="mt-2 grid grid-cols-2 gap-3">
-          <Field label="Earlier date"><input type="date" name="earlierDate" max={today} /></Field>
+          <Field label="Earlier date"><input type="date" min="1950-01-01" name="earlierDate" max={today} /></Field>
           <Field label="Value then"><input name="earlierValue" inputMode="decimal" placeholder="0.00" /></Field>
         </div>
       </details>

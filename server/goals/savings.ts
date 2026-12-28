@@ -1,3 +1,4 @@
+import { isDate } from "../../lib/transaction-filters.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { allocateGoalFunds, backingAccounts, findGoal, GoalFundingError, inGoalTransaction } from "./goals.ts";
 import { moveSaved, type EntrySource } from "./ledger.ts";
@@ -8,10 +9,12 @@ export type GoalEntry = {
 
 /** Newest first. Another user's goal has no entries. */
 export function goalEntries(db: DatabaseSync, userId: number, goalId: number) {
+  // Looked up row by row: a left join onto the ledger view would build the whole view first.
   return db.prepare(`
-    SELECT e.id, e.date, e.amount_cents, e.source, l.id AS transaction_id, l.merchant
+    SELECT e.id, e.date, e.amount_cents, e.source,
+      (SELECT l.id FROM ledger l WHERE l.id = e.transaction_id AND l.user_id = g.user_id) AS transaction_id,
+      (SELECT l.merchant FROM ledger l WHERE l.id = e.transaction_id AND l.user_id = g.user_id) AS merchant
     FROM goal_entries e JOIN goals g ON g.id = e.goal_id
-    LEFT JOIN ledger l ON l.id = e.transaction_id AND l.user_id = g.user_id
     WHERE g.user_id = ? AND g.id = ? ORDER BY e.date DESC, e.id DESC
   `).all(userId, goalId).map((row) => ({ ...row })) as GoalEntry[];
 }
@@ -25,7 +28,7 @@ function manualGoal(db: DatabaseSync, userId: number, goalId: number) {
 
 function checkEntry(cents: number, date: string, today: string) {
   if (!Number.isSafeInteger(cents) || cents <= 0) throw new GoalFundingError("Enter an amount greater than zero.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(date + "T00:00:00Z").toJSON()?.slice(0, 10) !== date || date > today) {
+  if (!isDate(date) || date > today) {
     throw new GoalFundingError("Enter a date no later than today.");
   }
 }

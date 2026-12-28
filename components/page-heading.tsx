@@ -8,8 +8,8 @@ export function PageHeading({ title, tabs, period, action }: {
   period?: { month: string; path: string; filters?: Record<string, string> | URLSearchParams };
   action?: ReactNode;
 }) {
-  return <header className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">
-    <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
+  return <header className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3 compact:gap-x-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 compact:gap-x-2">
       <h1>{title}</h1>
       {tabs && <Tabs label={`${title} views`} items={tabs} />}
     </div>

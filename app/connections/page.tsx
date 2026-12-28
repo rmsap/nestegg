@@ -8,7 +8,9 @@ import { readId } from "../../lib/forms";
 import { connectionAccounts, connectionList, providerList, readouts, recentEvents, recentRuns } from "../../server/connections/queries";
 import { connectionStatus } from "../../server/connections/status";
 import { database } from "../../server/db/connection";
+import { providerSettings } from "../../server/imports/provider-settings";
 import { adapters } from "../../server/imports/providers";
+import { secretKey } from "../../server/secret-key";
 import { currentUser } from "../../server/session";
 import { ActivityPanel } from "./activity-panel";
 import { ProviderChoices, usable, type Entry } from "./add-panel";
@@ -40,6 +42,14 @@ export default async function ConnectionsPage({ searchParams }: {
     return provider ? [{ adapter, provider }] : [];
   });
   const all = connectionList(db, user.id);
+  const notes = new Map(entries.flatMap(({ adapter }) => {
+    if (!adapter.removalNote) return [];
+    try {
+      return [[adapter.key, adapter.removalNote(providerSettings(db, user.id, secretKey(), adapter.key))] as const];
+    } catch {
+      return [];
+    }
+  }));
   const items = all.map((connection) => ({ connection, status: connectionStatus(connection) }))
     .sort((a, b) => Number(b.status === "Failed") - Number(a.status === "Failed") || a.connection.label.localeCompare(b.connection.label));
   const failed = items.filter((item) => item.status === "Failed");
@@ -117,7 +127,7 @@ export default async function ConnectionsPage({ searchParams }: {
           </div>}
           <div className="divide-y divide-line">
             {items.map(({ connection, status }) => <ConnectionBlock key={connection.id} connection={connection} status={status} now={now}
-              providerName={nameOf(connection.provider) ?? "Unknown provider"} addsDetails={Boolean(adapters.get(connection.provider)?.addsDetails)}
+              removalNote={notes.get(connection.provider) ?? null} providerName={nameOf(connection.provider) ?? "Unknown provider"} addsDetails={Boolean(adapters.get(connection.provider)?.addsDetails)}
               accounts={accounts.get(connection.id) ?? []} runs={recentRuns(db, user.id, connection.id)} />)}
           </div>
         </Panel>

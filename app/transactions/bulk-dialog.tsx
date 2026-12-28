@@ -5,11 +5,12 @@ import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Field } from "../../components/ui/field";
 import { Modal } from "../../components/ui/modal";
+import { Select } from "../../components/ui/select";
 import type { CategoryChoice } from "../../lib/category-choices";
 import { uncategorized } from "../../lib/finance";
 import type { Named } from "../../server/transactions/choices";
 import { saveBulkChange } from "./actions";
-import { CategoryOptions } from "./category-options";
+import { categorySelectOptions } from "./category-options";
 
 type Draft = { category: string; merchant: string; setMemo: boolean; memo: string; reviewed: string; hidden: string; addTags: number[]; removeTags: number[] };
 
@@ -73,20 +74,17 @@ export function BulkDialog({ mode, count, ids, everything, view, choices, tags, 
     </div>
   </fieldset>;
   const choice = (label: string, key: "reviewed" | "hidden") => <Field label={label}>
-    <select value={draft[key]} onChange={(event) => set({ [key]: event.currentTarget.value })}>
-      <option value="">No change</option><option value="yes">Yes</option><option value="no">No</option>
-    </select>
+    <Select name={key} defaultValue={draft[key]} placeholder="No change" onValueChange={(value) => set({ [key]: value })}
+      options={[{ value: "", label: "No change" }, { value: "yes", label: "Yes" }, { value: "no", label: "No" }]} />
   </Field>;
 
   return <Modal title={mode === "delete" ? `Delete ${noun}?` : confirming ? `Change ${noun}?` : `Edit ${noun}`} closeHref={onClose}>
     <div className="grid gap-3">
       {!confirming && <>
         <Field label="Category">
-          <select value={draft.category} onChange={(event) => set({ category: event.currentTarget.value })}>
-            <option value="keep">No change</option>
-            <option value="">{uncategorized}</option>
-            <CategoryOptions choices={choices.filter((item) => !item.disabled)} value={(item) => item.id} />
-          </select>
+          <Select name="category" defaultValue={draft.category} onValueChange={(category) => set({ category })}
+            options={[{ value: "keep", label: "No change" }, { value: "", label: uncategorized },
+              ...categorySelectOptions(choices.filter((item) => !item.disabled))]} />
         </Field>
         <Field label="Merchant"><input value={draft.merchant} maxLength={80} placeholder="No change" onChange={(event) => set({ merchant: event.currentTarget.value })} /></Field>
         <Checkbox label="Set memo" checked={draft.setMemo} onChange={(event) => set({ setMemo: event.currentTarget.checked })} />

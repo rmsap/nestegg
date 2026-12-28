@@ -8,6 +8,7 @@ const pages = [
   { href: "/settings/tags", label: "Tags" },
   { href: "/settings/rules", label: "Rules" },
   { href: "/settings/transactions", label: "Transactions" },
+  { href: "/settings/data", label: "Data" },
 ];
 
 export function SettingsHeading({ current, notice }: { current: string; notice?: string | string[] }) {

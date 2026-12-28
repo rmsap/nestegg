@@ -379,3 +379,8 @@ test("when both ids already exist the pending row is soft-removed once", async (
   assert.deepEqual(counts(await sync(2)), [0, 0, 0]);
   assert.deepEqual(state(), before);
 });
+
+test("only a production key warns that removing a connection does not return its slot", () => {
+  assert.match(plaid.removalNote({ environment: "production" }), /does not give the slot back/);
+  assert.equal(plaid.removalNote({ environment: "sandbox" }), null);
+});

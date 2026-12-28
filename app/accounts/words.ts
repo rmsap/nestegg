@@ -1,10 +1,10 @@
-import { ago, dateWords } from "../../lib/dates";
+import { ago, dateWords, localDate } from "../../lib/dates";
 import type { Account } from "../../server/accounts/queries";
 
 export function updatedWords(account: Account) {
   if (account.closed_at) return `Closed ${dateWords(account.closed_at.slice(0, 10))}`;
   if (account.connection_id !== null) return account.last_synced_at ? ago(account.last_synced_at) : "Not synced yet";
-  return account.balance_as_of ? `As of ${dateWords(account.balance_as_of.slice(0, 10))}` : "Added by hand";
+  return account.balance_as_of ? `As of ${dateWords(localDate(account.balance_as_of))}` : "Added by hand";
 }
 
 const STALE = 3 * 86_400_000;

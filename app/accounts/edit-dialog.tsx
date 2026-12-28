@@ -37,7 +37,7 @@ export function EditDialog({ account, assets, contents, closeHref }: {
           {money("plannedPayment", "Planned payment", account.planned_payment_cents)}
           <Field label="Due day of month"><input name="dueDay" type="number" min={1} max={31} defaultValue={account.due_day ?? ""} /></Field>
           {money("statementBalance", "Statement balance", account.statement_balance_cents)}
-          <Field label="Statement date"><input name="statementDate" type="date" defaultValue={account.statement_date ?? ""} /></Field>
+          <Field label="Statement date"><input name="statementDate" type="date" min="1950-01-01" defaultValue={account.statement_date ?? ""} /></Field>
         </>}
         {account.kind === "loan" && assets.length > 0 && <Field label="Secured by">
           <Select name="securedBy" defaultValue={String(account.secured_by_account_id ?? "")}

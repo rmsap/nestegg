@@ -115,12 +115,11 @@ export default async function AccountPage({ params, searchParams }: {
     ["Notes", account.notes],
   ] as [string, React.ReactNode][]).filter(([, item]) => item !== null && item !== undefined && item !== "");
 
-  const valueRow = (entry: (typeof values)[number]) => <li key={entry.date} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-1.5">
-    <span className="min-w-28">{dateWords(entry.date)}</span>
-    <span className="text-sm text-muted">{sources[entry.source]}</span>
+  const valueRow = (entry: (typeof values)[number]) => <li key={entry.date} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line py-1.5">
+    <span className="min-w-24">{dateWords(entry.date)}<span className="block text-sm text-muted">{sources[entry.source]}</span></span>
     <span className="ms-auto font-medium tabular-nums">{money(entry.balance_cents)}</span>
     <ButtonLink size="sm" scroll={false} href={href({ value: entry.date })} aria-label={`Edit value on ${dateWords(entry.date)}`}>Edit</ButtonLink>
-    {values.length > 1 && <ActionForm action={removeValue} variant="default" submit="Delete" className="flex items-center gap-2">
+    {values.length > 1 && <ActionForm action={removeValue} variant="default" submit="Delete" submitLabel={`Delete value on ${dateWords(entry.date)}`} className="flex items-center gap-2">
       <input type="hidden" name="account" value={id} /><input type="hidden" name="date" value={entry.date} />
     </ActionForm>}
   </li>;

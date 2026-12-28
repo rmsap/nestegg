@@ -139,7 +139,7 @@ export function cashFlow(ctx: Context) {
 }
 
 export function recent(ctx: Context) {
-  return transactions(ctx.db, ctx.userId, ctx.month).slice(0, 6);
+  return transactions(ctx.db, ctx.userId, ctx.month, 6);
 }
 
 export type Due = {

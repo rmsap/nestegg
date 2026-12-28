@@ -18,6 +18,8 @@ const policy = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // An imported file of 10 MB arrives in one server action, with its form around it.
+  experimental: { serverActions: { bodySizeLimit: "11mb" }, proxyClientMaxBodySize: "11mb" },
   async headers() {
     return [{
       source: "/:path*",

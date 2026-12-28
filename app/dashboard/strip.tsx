@@ -51,7 +51,7 @@ export function Strip({ ctx, countPending }: { ctx: Context; countPending: boole
     return found && !found.value ? [] : [found?.value ?? null];
   });
 
-  return <ul aria-label="Month at a glance" className={`mb-3 grid gap-px overflow-hidden rounded-xl border border-line bg-line compact:grid-cols-2 ${shown.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+  return <ul aria-label="Month at a glance" className={`mb-3 grid gap-px overflow-hidden rounded-xl border border-line bg-line compact:grid-cols-2 compact:[&>li:last-child:nth-child(odd)]:col-span-2 ${shown.length === 4 ? "grid-cols-4 max-[900px]:grid-cols-2" : "grid-cols-3"}`}>
     {shown.map((cell, index) => cell
       ? <li key={cell.label} className={cell.tone === "critical" && cell.label === "Left to spend" ? "bg-danger-soft" : "bg-surface"}>
         <Link href={cell.href} className="block h-full px-4 py-3 text-ink! -outline-offset-3! hover:bg-ink/3">

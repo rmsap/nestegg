@@ -107,6 +107,14 @@ function existing(db: DatabaseSync, userId: number, key: Buffer, adapter: Provid
   return row.credential_encrypted ? decrypt(key, "connection-credential", String(row.credential_encrypted)) : undefined;
 }
 
+/** A state completes one attempt. Claimed before any network work, so two requests cannot both use it. */
+function claimState(db: DatabaseSync, nonce: string, expires: number, now: Date) {
+  db.prepare("DELETE FROM used_connect_states WHERE expires_at < ?").run(now.toISOString());
+  const claimed = db.prepare("INSERT INTO used_connect_states (nonce, expires_at) VALUES (?, ?) ON CONFLICT DO NOTHING")
+    .run(nonce, new Date(expires).toISOString());
+  if (!claimed.changes) throw new Error(EXPIRED);
+}
+
 export async function beginConnection(db: DatabaseSync, userId: number, key: Buffer, adapter: ProviderAdapter, options: ConnectOptions = {}) {
   const now = options.now ?? new Date();
   providerOn(db, userId, adapter.key);
@@ -126,7 +134,7 @@ function openState(key: Buffer, userId: number, adapter: ProviderAdapter, state:
     const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     if (claims.p !== adapter.key || claims.u !== userId || typeof claims.n !== "string" || !Number.isFinite(claims.e) || claims.e < now.getTime() ||
       !(claims.c === null || Number.isInteger(claims.c))) throw new Error();
-    return { nonce: claims.n as string, connectionId: claims.c as number | null, details: claims.d === true };
+    return { nonce: claims.n as string, expires: claims.e as number, connectionId: claims.c as number | null, details: claims.d === true };
   } catch {
     throw new Error(EXPIRED);
   }
@@ -135,6 +143,7 @@ function openState(key: Buffer, userId: number, adapter: ProviderAdapter, state:
 export async function completeConnection(db: DatabaseSync, userId: number, key: Buffer, adapter: ProviderAdapter, state: string, payload: unknown, options: ConnectOptions = {}) {
   const now = options.now ?? new Date();
   const claims = openState(key, userId, adapter, state, now);
+  claimState(db, claims.nonce, claims.expires, now);
   const repair = claims.connectionId ?? undefined;
   const credential = existing(db, userId, key, adapter, repair);
   const result = await adapter.completeConnect(context(db, userId, key, adapter, now, options.request, claims.nonce), payload, credential);

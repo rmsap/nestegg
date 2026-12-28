@@ -106,6 +106,8 @@ export const plaid: ProviderAdapter = {
     { name: "redirectUri", label: "OAuth redirect URI", kind: "text", required: false },
   ],
   addsDetails: true,
+  removalNote: (settings) => settings.environment === "production"
+    ? "Plaid's free plan does not give the slot back. Re-authorize instead to fix a sign-in" : null,
   async beginConnect(ctx, existingCredential, options) {
     const update = existingCredential !== undefined;
     const base = {

@@ -1,4 +1,4 @@
-import { addDays, addMonths, monthRange } from "./dates.ts";
+import { addDays, addMonths, inDateRange, monthRange } from "./dates.ts";
 import { money, parseAmount } from "./finance.ts";
 import { monthLabel, parseMonth } from "./reporting.ts";
 
@@ -60,7 +60,7 @@ export function emptyFilter(): TransactionFilter {
 export function isDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^[12]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00Z");
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value && inDateRange(value);
 }
 
 function reader(params: Params) {

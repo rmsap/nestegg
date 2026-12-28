@@ -60,7 +60,7 @@ export function ChipPicker({ label, icon, accessibleLabel, optionsLabel, searchL
       aria-expanded={open} aria-controls={open ? optionsId : undefined}
       aria-disabled={disabled} onClick={() => { if (!disabled) { setQuery(""); setOpen(!open); } }}>
       {icon}
-      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <span className="min-w-0 wrap-break-word">{label}</span>
       <ChevronDown size={13} aria-hidden="true" className="shrink-0 text-muted" />
     </button>
     {open && <div id={optionsId} data-popover

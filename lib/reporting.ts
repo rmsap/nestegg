@@ -1,7 +1,7 @@
-import { today } from "./dates.ts";
+import { inDateRange, today } from "./dates.ts";
 
 export function parseMonth(value: unknown) {
-  return typeof value === "string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) ? value : null;
+  return typeof value === "string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) && inDateRange(value + "-01") ? value : null;
 }
 
 export function currentMonth() {
