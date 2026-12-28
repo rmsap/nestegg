@@ -563,6 +563,28 @@ export const migrations = [
       END;
     `,
   },
+  {
+    version: 14,
+    sql: `
+      CREATE TABLE sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash) = 64),
+        session_version INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        user_agent TEXT NOT NULL CHECK (length(user_agent) <= 80)
+      ) STRICT;
+      CREATE INDEX session_user ON sessions(user_id);
+      CREATE TABLE sign_in_throttle (
+        scope TEXT PRIMARY KEY,
+        failures INTEGER NOT NULL CHECK (failures > 0),
+        blocked_until TEXT NOT NULL,
+        last_failure_at TEXT NOT NULL
+      ) STRICT;
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

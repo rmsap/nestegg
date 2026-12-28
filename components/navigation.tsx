@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeftRight, Landmark, LayoutDashboard, Link2, Menu, PanelLeftClose, PanelLeftOpen, Settings, Target, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Landmark, LayoutDashboard, Link2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, Target, Wallet, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { signOut } from "../app/sign-in/actions";
 import { footerPages, isCurrentPage, mainPages, sidebarCookie, type Page, type PageHref } from "../lib/navigation";
 
 const icons: Record<PageHref, LucideIcon> = {
@@ -13,7 +14,7 @@ const icons: Record<PageHref, LucideIcon> = {
 
 const item = "flex min-h-10 w-full min-w-0 items-center gap-3 overflow-hidden rounded-lg px-3 font-medium text-ink hover:bg-accent aria-[current=page]:bg-accent pointer-coarse:min-h-11";
 
-export function Navigation({ initialPinned }: { initialPinned: boolean }) {
+export function Navigation({ initialPinned, signedIn }: { initialPinned: boolean; signedIn: boolean }) {
   const pathname = usePathname();
   const [pinned, setPinned] = useState(initialPinned);
   // The page the phone menu was opened on, so that moving to another page closes it.
@@ -39,6 +40,9 @@ export function Navigation({ initialPinned }: { initialPinned: boolean }) {
   const width = pinned ? "w-[210px]" : "w-[68px] transition-[width] duration-150 hover:w-[210px] hover:delay-750 has-[:focus-visible]:w-[210px] has-[:focus-visible]:delay-0 motion-reduce:duration-0";
   const PinIcon = pinned ? PanelLeftClose : PanelLeftOpen;
 
+  // An expired session can reach the sign-in page with this layout still mounted.
+  if (pathname === "/sign-in") return <div />;
+
   return <aside className={`sticky top-0 flex h-dvh flex-col overflow-x-hidden overflow-y-auto border-e border-line bg-sidebar px-3 py-4 compact:static compact:h-auto compact:w-full! compact:border-e-0 compact:border-b compact:py-2 ${width}`}
     onKeyDown={(event) => {
       if (event.key !== "Escape" || !open) return;
@@ -61,6 +65,14 @@ export function Navigation({ initialPinned }: { initialPinned: boolean }) {
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">{links(mainPages)}</ul>
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-1 compact:border-t compact:border-line compact:pt-2">
         {links(footerPages)}
+        {signedIn && <li className="min-w-0">
+          <form action={signOut}>
+            <button type="submit" aria-label="Sign out" className={`${item} cursor-pointer`}>
+              <LogOut size={20} className="shrink-0" aria-hidden="true" />
+              <span aria-hidden="true" className="whitespace-nowrap">Sign out</span>
+            </button>
+          </form>
+        </li>}
         <li className="compact:hidden">
           <button type="button" aria-label="Keep sidebar open" aria-pressed={pinned} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}
             className={`${item} cursor-pointer text-muted!`} onClick={pin}>

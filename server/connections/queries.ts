@@ -76,7 +76,7 @@ export function recentEvents(db: DatabaseSync, userId: number, limit = 20) {
   return db.prepare(`
     SELECT e.at, e.severity, e.type, e.message, c.label AS connection
     FROM events e LEFT JOIN connections c ON c.id = e.connection_id AND c.user_id = e.user_id
-    WHERE e.user_id = ?
+    WHERE e.user_id = ? AND e.type NOT LIKE 'auth.%'
     ORDER BY e.at DESC, e.id DESC LIMIT ?
   `).all(userId, limit).map((row) => ({ ...row })) as EventRow[];
 }

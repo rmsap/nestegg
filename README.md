@@ -12,7 +12,13 @@ npm.cmd run seed:demo
 npm.cmd run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The development and start scripts bind to loopback. Use fictional data during this phase. Application authentication is planned before deployment or ingestion of real financial data.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The development and start scripts bind to loopback. Use fictional data during this phase.
+
+## Sign-in
+
+A new instance is open to anyone who can reach it. Set a username and password under **Settings** to require sign-in; do this before connecting a real bank. Sessions end after 30 days without use, and after 90 days in any case. **Settings** also changes the password and lists signed-in devices.
+
+If you forget the password, run `npm run reset-password` on the server, or `npm run reset-password -- <username>` when there is more than one user. It asks for the new password on the terminal and signs every device out. Set `NESTEGG_DATA_DIR` if the app uses another data directory.
 
 The sidebar opens on hover; **Keep open** pins it on that device, and on a phone it becomes a menu. Use the arrows beside the month to move between months. **Overview** charts this month's spending against last month's.
 
@@ -58,10 +64,10 @@ Playwright starts the production build on port 3100 with a fresh demo database i
 ## Deployment
 
 - Each project partner runs one independent instance on their own tailnet, with a separate database, owner sign-in, bank connections, secrets, and backups.
-- Before connecting a real bank, add owner authentication and certificate configuration for the selected provider.
+- Before connecting a real bank, turn on sign-in and add certificate configuration for the selected provider. Serve over HTTPS so the session cookie is marked Secure.
 - Ubuntu Server on a mini PC is the preferred first deployment target. Check the host architecture and build the matching image. Use `linux/amd64` for an x86-64 mini PC and `linux/arm64` for a 64-bit ARM host. Each host can serve its own HTTPS address through Tailscale Serve.
 
-This prototype uses Node's built-in SQLite driver and USD integer cents. The project plan covers the remaining work, including account sync, history, goal allocations, CSV workflows, authentication, PWA installation, Docker, and Tailscale.
+This prototype uses Node's built-in SQLite driver and USD integer cents. The project plan covers the remaining work, including account sync, history, goal allocations, CSV workflows, PWA installation, Docker, and Tailscale.
 
 ### Transaction providers
 

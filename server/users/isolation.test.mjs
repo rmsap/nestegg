@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { accounts } from "../accounts/queries.ts";
+import { createSession, findSession, revokeSession, sessionList } from "../auth/sessions.ts";
 import { budgetIncome, categories, uncategorizedSpending } from "../budget/queries.ts";
 import { insertCategory, removeCategory, updateCategories } from "../budget/mutations.ts";
 import {
@@ -320,4 +321,14 @@ test("a sync fails when the account currency differs from its user's currency, w
   adapter.currency = "EUR";
   assert.deepEqual(await run(adapter, new Date(T0.getTime() + 361 * 60_000)), { synced: 1, failed: 1 });
   assert.deepEqual(rows(db, "SELECT user_id, currency FROM accounts ORDER BY id"), [{ user_id: b, currency: "USD" }, { user_id: a, currency: "EUR" }]);
+});
+
+test("one user's signed-in devices are invisible to and untouchable by another", (t) => {
+  const db = open(t);
+  const [first, second] = [addUser(db), addUser(db)];
+  const theirs = createSession(db, second, "Their phone", T0);
+  createSession(db, first, "My laptop", T0);
+  assert.deepEqual(sessionList(db, first, T0).map((session) => session.device), ["My laptop"]);
+  assert.equal(revokeSession(db, first, theirs.id), false);
+  assert.equal(findSession(db, theirs.token, T0).userId, second);
 });

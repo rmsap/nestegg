@@ -1,0 +1,61 @@
+import type { DatabaseSync } from "node:sqlite";
+import { recordEvent } from "../events.ts";
+import { AccountError, authenticate, setPassword, WrongPasswordError } from "../users/users.ts";
+import { createSession, hashToken, revokeOtherSessions, revokeSession } from "./sessions.ts";
+import {
+  accountRule, blocked, clearFailures, globalRule, globalScope, passwordChangeScope, recordFailure, usernameScope,
+} from "./throttle.ts";
+
+// Nothing here awaits, so no other request can slip between the throttle check and its count.
+export function signIn(db: DatabaseSync, input: { username: unknown; password: unknown; device: string; previous?: string }, now = new Date()) {
+  const username = typeof input.username === "string" ? input.username.trim() : "";
+  const password = typeof input.password === "string" ? input.password : "";
+  if (!username || !password || username.length > 64 || password.length > 200) return null;
+  const scope = usernameScope(username);
+  if (blocked(db, globalScope, now) || blocked(db, scope, now)) return null;
+  const user = authenticate(db, username, password);
+  if (!user) {
+    recordFailure(db, scope, accountRule, now);
+    recordFailure(db, globalScope, globalRule, now);
+    const known = db.prepare("SELECT id FROM users WHERE username = ?").get(username);
+    recordEvent(db, {
+      severity: "warning", type: "auth.sign_in_failed", actor: "system", message: "Failed sign-in",
+      userId: known ? Number(known.id) : undefined,
+    });
+    return null;
+  }
+  clearFailures(db, scope);
+  if (input.previous) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(input.previous));
+  const session = createSession(db, user.id, input.device, now);
+  recordEvent(db, { severity: "info", type: "auth.signed_in", actor: "owner", userId: user.id, message: "Signed in", detail: { device: input.device } });
+  return session;
+}
+
+/** Ends one of the user's own sessions; another user's is treated as missing. */
+export function signOutSession(db: DatabaseSync, userId: number, sessionId: number) {
+  if (!revokeSession(db, userId, sessionId)) return false;
+  recordEvent(db, { severity: "info", type: "auth.signed_out", actor: "owner", userId, message: "Signed out" });
+  return true;
+}
+
+export function signOutOthers(db: DatabaseSync, userId: number, keepId: number) {
+  const ended = revokeOtherSessions(db, userId, keepId);
+  if (ended) recordEvent(db, { severity: "info", type: "auth.signed_out", actor: "owner", userId, message: "Other devices signed out" });
+  return ended;
+}
+
+/** Ends every session and returns a fresh one for the device that made the change. */
+export function changePassword(db: DatabaseSync, userId: number, input: { current: string; next: string; confirm: string; device: string }, now = new Date()) {
+  if (input.next !== input.confirm) throw new AccountError("The new passwords do not match");
+  const scope = passwordChangeScope(userId);
+  if (blocked(db, scope, now)) throw new AccountError("Too many attempts. Wait a few minutes and try again");
+  try {
+    setPassword(db, userId, input.current, input.next);
+  } catch (error) {
+    if (error instanceof WrongPasswordError) recordFailure(db, scope, accountRule, now);
+    throw error;
+  }
+  clearFailures(db, scope);
+  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+  return createSession(db, userId, input.device, now);
+}
