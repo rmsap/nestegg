@@ -812,6 +812,18 @@ export const migrations = [
         AND (t.split_parent_id IS NULL OR EXISTS (SELECT 1 FROM transactions p WHERE p.id = t.split_parent_id AND p.removed_at IS NULL));
     `,
   },
+  {
+    version: 19,
+    sql: `
+      CREATE TABLE saved_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 60),
+        params TEXT NOT NULL CHECK (length(params) BETWEEN 1 AND 8000),
+        UNIQUE (user_id, name)
+      ) STRICT;
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

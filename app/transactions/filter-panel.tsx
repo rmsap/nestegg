@@ -9,7 +9,7 @@ import { Field } from "../../components/ui/field";
 import { Modal } from "../../components/ui/modal";
 import { parseAmount } from "../../lib/finance";
 import {
-  choiceFilters, datePresets, describeFilter, emptyFilter, parseFilter, serializeFilter, transactionsHref,
+  choiceFilters, datePresets, describeFilter, emptyFilter, parseFilter, serializeFilter,
   type ChoiceName, type DatePreset, type IdDimension, type TransactionFilter,
 } from "../../lib/transaction-filters";
 
@@ -25,12 +25,15 @@ const choiceLabels: Record<ChoiceName, string> = {
 
 const decimal = (cents: number | null) => cents === null ? "" : (cents / 100).toFixed(2);
 
-export function FilterPanel({ view, options, closeHref, start }: {
+export function FilterPanel({ view, options, closeHref, start, base = "/transactions", keep }: {
   /** The filter in effect, as a query string. */
   view: string;
   options: Options;
   closeHref: string;
   start: "date" | "all";
+  /** The page that takes the filter, and its other parameters. */
+  base?: string;
+  keep?: string;
 }) {
   const [draft, setDraft] = useState(() => parseFilter(view));
   const [dimension, setDimension] = useState<Dimension>(start === "date" ? "Date" : "Categories");
@@ -101,7 +104,9 @@ export function FilterPanel({ view, options, closeHref, start }: {
   return <Modal title="Filters" closeHref={closeHref} wide>
     <form onSubmit={(event) => {
       event.preventDefault();
-      router.push(transactionsHref(parseFilter(serializeFilter(draft))), { scroll: false });
+      const search = new URLSearchParams(keep);
+      for (const [name, value] of serializeFilter(parseFilter(serializeFilter(draft)))) search.append(name, value);
+      router.push(search.size ? `${base}?${search}` : base, { scroll: false });
     }}>
       <div className="grid h-[min(420px,55dvh)] grid-cols-[9rem_minmax(0,1fr)_minmax(0,13rem)] gap-3 compact:h-[55dvh] compact:grid-cols-1 compact:grid-rows-[auto_minmax(0,1fr)]">
         <ul className="min-h-0 overflow-y-auto compact:flex compact:gap-1 compact:overflow-x-auto" aria-label="Filter by">

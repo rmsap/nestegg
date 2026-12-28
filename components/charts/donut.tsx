@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { onCircle, ringPath } from "../../lib/charts";
 import { money } from "../../lib/finance";
 import { ChartReadout } from "./chart-readout";
@@ -20,8 +21,12 @@ export function Donut({ label, segments, center }: {
       }))}>
         <svg viewBox="0 0 100 100" aria-hidden="true" className="block aspect-square w-full">
           {drawn.length === 0 && <path d={ringPath(50, 48, 34, 0, 1)} className="fill-inset" />}
-          {drawn.map((item, index) => <path key={index} d={ringPath(50, 48, 34, item.from, item.from + item.share)}
-            fill={item.color} className="stroke-surface" strokeWidth={drawn.length > 1 ? 1 : 0} />)}
+          {drawn.map((item, index) => {
+            const arc = <path key={index} d={ringPath(50, 48, 34, item.from, item.from + item.share)}
+              fill={item.color} className="stroke-surface" strokeWidth={drawn.length > 1 ? 1 : 0} />;
+            // The legend carries the same links for the keyboard.
+            return item.href ? <Link key={index} href={item.href} tabIndex={-1}>{arc}</Link> : arc;
+          })}
         </svg>
       </ChartReadout>
       {center && <div className="pointer-events-none absolute inset-0 grid place-content-center px-8 text-center">

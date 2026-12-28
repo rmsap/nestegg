@@ -3,7 +3,7 @@ import { money, parseAmount } from "./finance.ts";
 import { monthLabel, parseMonth } from "./reporting.ts";
 
 export const datePresets = {
-  this_month: "This month", last_month: "Last month", last_30_days: "Last 30 days", last_90_days: "Last 90 days",
+  this_month: "This month", last_month: "Last month", this_quarter: "This quarter", last_12_months: "Last 12 months", last_30_days: "Last 30 days", last_90_days: "Last 90 days",
   this_year: "This year", last_year: "Last year",
 } as const;
 export type DatePreset = keyof typeof datePresets;
@@ -30,7 +30,8 @@ export type TransactionFilter = Choices & {
   preset: DatePreset | null;
   from: string | null;
   to: string | null;
-  category: { ids: number[]; exclude: boolean };
+  /** `exact` leaves out the categories under the ones listed. */
+  category: { ids: number[]; exclude: boolean; exact?: boolean };
   merchant: { ids: number[]; exclude: boolean };
   account: { ids: number[]; exclude: boolean };
   tag: { ids: number[]; mode: "any" | "all" | "none" };
@@ -38,15 +39,20 @@ export type TransactionFilter = Choices & {
   min: number | null;
   max: number | null;
   uncategorized: boolean;
+  /** A tag required on top of the tag filter. */
+  hasTag: number | null;
+  untagged: boolean;
 };
 
 export type Params = Record<string, string | string[] | undefined> | URLSearchParams | string;
+
+export const maxIds = 500;
 
 export function emptyFilter(): TransactionFilter {
   return {
     q: "", month: null, preset: null, from: null, to: null,
     category: { ids: [], exclude: false }, merchant: { ids: [], exclude: false }, account: { ids: [], exclude: false },
-    tag: { ids: [], mode: "any" }, min: null, max: null, uncategorized: false,
+    tag: { ids: [], mode: "any" }, min: null, max: null, uncategorized: false, hasTag: null, untagged: false,
     direction: null, type: null, review: null, pending: null, hidden: null, split: null, manual: null,
   };
 }
@@ -69,7 +75,9 @@ function reader(params: Params) {
 export function parseFilter(params: Params): TransactionFilter {
   const all = reader(params);
   const one = (name: string) => all(name)[0] ?? "";
-  const ids = (name: string) => [...new Set(all(name).filter((value) => /^[1-9]\d{0,14}$/.test(value)).map(Number))].slice(0, 500);
+  // Merchant 0 stands for rows that have none.
+  const ids = (name: string) => [...new Set(all(name)
+    .filter((value) => /^[1-9]\d{0,14}$/.test(value) || (name === "merchant" && value === "0")).map(Number))].slice(0, maxIds);
   const amount = (name: string) => parseAmount(one(name));
   const filter = emptyFilter();
   filter.q = one("q").trim().slice(0, 100);
@@ -81,6 +89,9 @@ export function parseFilter(params: Params): TransactionFilter {
     filter.to = isDate(one("to")) ? one("to") : null;
   }
   for (const name of idDimensions) filter[name] = { ids: ids(name), exclude: one(name + "_mode") === "exclude" && ids(name).length > 0 };
+  if (one("category_mode") === "exact" && filter.category.ids.length) filter.category.exact = true;
+  filter.hasTag = ids("has_tag")[0] ?? null;
+  filter.untagged = one("untagged") === "1";
   const mode = one("tag_mode");
   filter.tag = { ids: ids("tag"), mode: ids("tag").length && (mode === "all" || mode === "none") ? mode : "any" };
   filter.min = amount("min");
@@ -107,11 +118,14 @@ export function serializeFilter(filter: TransactionFilter) {
     for (const id of filter[name].ids) search.append(name, String(id));
     if (filter[name].ids.length && filter[name].exclude) search.set(name + "_mode", "exclude");
   }
+  if (filter.category.ids.length && filter.category.exact && !filter.category.exclude) search.set("category_mode", "exact");
   for (const id of filter.tag.ids) search.append("tag", String(id));
   if (filter.tag.ids.length && filter.tag.mode !== "any") search.set("tag_mode", filter.tag.mode);
   if (filter.min !== null) search.set("min", decimal(filter.min));
   if (filter.max !== null) search.set("max", decimal(filter.max));
   if (filter.uncategorized) search.set("uncategorized", "1");
+  set("has_tag", filter.hasTag ? String(filter.hasTag) : null);
+  if (filter.untagged) search.set("untagged", "1");
   for (const name of Object.keys(choiceFilters) as ChoiceName[]) set(name, filter[name]);
   return search;
 }
@@ -129,6 +143,11 @@ export function dateRange(filter: TransactionFilter, today: string): { start: st
   switch (filter.preset) {
     case "this_month": return monthRange(month);
     case "last_month": return monthRange(addMonths(month, -1));
+    case "this_quarter": {
+      const first = `${year}-${String(Math.floor((Number(month.slice(5)) - 1) / 3) * 3 + 1).padStart(2, "0")}`;
+      return { start: `${first}-01`, end: monthRange(addMonths(first, 2)).end };
+    }
+    case "last_12_months": return { start: `${addMonths(month, -11)}-01`, end: monthRange(month).end };
     case "last_30_days": return { start: addDays(today, -29), end: today };
     case "last_90_days": return { start: addDays(today, -89), end: today };
     case "this_year": return { start: `${year}-01-01`, end: `${year}-12-31` };
@@ -154,9 +173,11 @@ export function describeFilter(filter: TransactionFilter, names: FilterNames): F
   if (filter.to) add("to", `To ${day(filter.to)}`, { to: null });
   for (const name of idDimensions) {
     const { ids, exclude } = filter[name];
+    const exact = name === "category" && filter.category.exact;
     for (const id of ids) {
-      const label = names[name].get(id) ?? `Unknown ${name}`;
-      add(`${name}-${id}`, exclude ? `Not ${label}` : label, { [name]: { ids: ids.filter((other) => other !== id), exclude } });
+      const label = names[name].get(id) ?? (name === "merchant" && id === 0 ? "No merchant" : `Unknown ${name}`);
+      add(`${name}-${id}`, exclude ? `Not ${label}` : exact ? `${label} only` : label,
+        { [name]: { ids: ids.filter((other) => other !== id), exclude, ...(exact ? { exact } : {}) } });
     }
   }
   if (filter.uncategorized) add("uncategorized", "Uncategorized", { uncategorized: false });
@@ -165,6 +186,8 @@ export function describeFilter(filter: TransactionFilter, names: FilterNames): F
     const prefix = filter.tag.mode === "none" ? "Not tagged" : filter.tag.mode === "all" ? "Tagged all" : "Tagged";
     add(`tag-${id}`, `${prefix} ${label}`, { tag: { ids: filter.tag.ids.filter((other) => other !== id), mode: filter.tag.mode } });
   }
+  if (filter.hasTag) add("has_tag", `Tagged ${names.tag.get(filter.hasTag) ?? "Unknown tag"}`, { hasTag: null });
+  if (filter.untagged) add("untagged", "No tags", { untagged: false });
   if (filter.min !== null) add("min", `At least ${money(filter.min)}`, { min: null });
   if (filter.max !== null) add("max", `At most ${money(filter.max)}`, { max: null });
   for (const name of Object.keys(choiceFilters) as ChoiceName[]) {
