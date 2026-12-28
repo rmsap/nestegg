@@ -11,6 +11,7 @@ export const globalRule: Rule = { free: 20, first: SECOND, longest: MINUTE, forg
 export const globalScope = "all";
 // Hashed: what a stranger types is never stored.
 export const usernameScope = (username: string) => "user:" + createHash("sha256").update(username.trim().toLowerCase()).digest("hex");
+export const deviceScope = (userId: number, id: string) => "device:" + createHash("sha256").update(`${userId}.${id}`).digest("hex");
 export const passwordChangeScope = (userId: number) => "change:" + userId;
 
 export function blocked(db: DatabaseSync, scope: string, now = new Date()) {

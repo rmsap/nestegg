@@ -1,4 +1,5 @@
 export const sessionCookie = "nestegg-session";
+export const deviceCookie = "nestegg-device";
 export const pathHeader = "x-nestegg-path";
 
 /** Returns a same-origin path, or "/" for anything that could lead elsewhere. */
