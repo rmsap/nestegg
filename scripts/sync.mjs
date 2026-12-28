@@ -1,16 +1,18 @@
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { initialize } from "../server/db/migrations.ts";
+import { openDatabase } from "../server/db/open.ts";
 import { adapters } from "../server/imports/providers.ts";
 import { syncConnection } from "../server/imports/sync.ts";
 import { loadSecretKey } from "../server/secrets.ts";
 
 const directory = process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data");
-mkdirSync(directory, { recursive: true });
-const db = new DatabaseSync(join(directory, "nestegg.sqlite"));
+let db;
 try {
-  initialize(db);
+  db = openDatabase(directory);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Could not open the database.");
+  process.exit(1);
+}
+try {
   const key = loadSecretKey(directory);
   const only = process.argv[2];
   const rows = db.prepare("SELECT id, label, provider FROM connections WHERE enabled = 1 ORDER BY id").all()

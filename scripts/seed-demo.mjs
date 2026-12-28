@@ -1,10 +1,8 @@
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { today } from "../lib/dates.ts";
 import { addDefaultCategories } from "../server/categories/defaults.ts";
 import { backfillUser } from "../server/classification/backfill.ts";
-import { initialize } from "../server/db/migrations.ts";
+import { openDatabase } from "../server/db/open.ts";
 import { runRecurring } from "../server/recurring/run.ts";
 import { seedBalances } from "./demo-balances.mjs";
 import { seedGoals } from "./demo-goals.mjs";
@@ -12,9 +10,8 @@ import { seedHoldings } from "./demo-holdings.mjs";
 import { seedHistory } from "./demo-history.mjs";
 
 const directory = process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data");
-mkdirSync(directory, { recursive: true });
 const path = join(directory, "nestegg.sqlite");
-const db = new DatabaseSync(path);
+const db = openDatabase(directory);
 
 function seedCategories() {
   addDefaultCategories(db, 1);
@@ -29,7 +26,6 @@ function seedCategories() {
 }
 
 try {
-  initialize(db);
   db.exec("BEGIN IMMEDIATE");
   try {
     // Default categories alone, as a first start of the app leaves them, do not count as data.

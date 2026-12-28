@@ -18,6 +18,8 @@ const policy = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // Only the container image wants the standalone server; npm start does not run with it.
+  output: process.env.NESTEGG_STANDALONE === "1" ? "standalone" : undefined,
   // An imported file of 10 MB arrives in one server action, with its form around it.
   experimental: { serverActions: { bodySizeLimit: "11mb" }, proxyClientMaxBodySize: "11mb" },
   async headers() {

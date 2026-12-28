@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { initialize } from "../server/db/migrations.ts";
+import { openDatabase } from "../server/db/open.ts";
 import { resetPassword } from "../server/users/users.ts";
 
 // Piped input is read whole, one answer per line.
@@ -48,10 +47,9 @@ let db;
 try {
   const args = process.argv.slice(2);
   if (args.length > 1) throw new Error("Pass at most a username. The password is asked for, never passed as an argument.");
-  const file = join(process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data"), "nestegg.sqlite");
-  if (!existsSync(file)) throw new Error("No database found. Set NESTEGG_DATA_DIR to the app's data directory.");
-  db = new DatabaseSync(file);
-  initialize(db);
+  const directory = process.env.NESTEGG_DATA_DIR ?? join(process.cwd(), "data");
+  if (!existsSync(join(directory, "nestegg.sqlite"))) throw new Error("No database found. Set NESTEGG_DATA_DIR to the app's data directory.");
+  db = openDatabase(directory);
   const user = findUser(db, args[0]);
   const lines = process.stdin.isTTY ? null : await pipedLines();
   const ask = async (prompt) => lines ? lines.shift() ?? "" : hidden(prompt);
