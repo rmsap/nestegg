@@ -2,10 +2,11 @@ import type { DatabaseSync } from "node:sqlite";
 import { isDate } from "../../lib/transaction-filters.ts";
 import { allocateGoalFunds } from "../goals/goals.ts";
 import { releasePurchase } from "../goals/spending.ts";
+import { runRules } from "../rules/apply.ts";
 import { tracked } from "./changes.ts";
 import { followParent, reconcileSplit } from "./splits.ts";
 import {
-  checkCategory, checkMemo, checkTags, namedMerchant, ownedRow, partIds, TransactionError, writeTransaction, type Row,
+  byHand, checkCategory, checkMemo, checkTags, markByHand, namedMerchant, ownedRow, partIds, TransactionError, writeTransaction, type Row,
 } from "./store.ts";
 
 export function saveReview(db: DatabaseSync, userId: number, transactionId: number, { categoryId, memo }: {
@@ -19,7 +20,8 @@ export function saveReview(db: DatabaseSync, userId: number, transactionId: numb
     SET reviewed = 1,
         category_source = CASE WHEN $setCategory AND ($category IS NOT NULL OR category_id IS NOT NULL) THEN 'user' ELSE category_source END,
         category_id = CASE WHEN $setCategory THEN $category ELSE category_id END,
-        memo = CASE WHEN $setMemo THEN $memo ELSE memo END
+        memo = CASE WHEN $setMemo THEN $memo ELSE memo END,
+        user_fields = user_fields | $reviewedBit | CASE WHEN $setMemo THEN $memoBit ELSE 0 END
     WHERE id = $id
       AND account_id IN (SELECT id FROM accounts WHERE user_id = $user)
       AND (NOT $setCategory OR $category IS NULL OR EXISTS (
@@ -32,6 +34,8 @@ export function saveReview(db: DatabaseSync, userId: number, transactionId: numb
     $category: categoryId ?? null,
     $setMemo: Number(memo !== undefined),
     $memo: memo ?? null,
+    $reviewedBit: byHand.reviewed,
+    $memoBit: byHand.memo,
   }).changes > 0));
 }
 
@@ -89,6 +93,8 @@ export function addTransaction(db: DatabaseSync, userId: number, input: NewTrans
     `).get(input.date, merchant.name, merchant.name, merchant.id, input.accountId, input.amountCents,
       input.amountCents > 0 ? "income" : "expense", input.categoryId, input.categoryId === null ? null : "user", input.memo, delta)?.id);
     setTags(db, id, input.tagIds);
+    markByHand(db, [id], (input.memo ? byHand.memo : 0) | (input.tagIds.length ? byHand.tags : 0));
+    runRules(db, userId, id);
     return id;
   });
 }
@@ -141,10 +147,12 @@ export function updateTransaction(db: DatabaseSync, userId: number, id: number, 
       if (patch.categoryId !== undefined) {
         checkCategory(db, userId, patch.categoryId, row.category_id);
         db.prepare("UPDATE transactions SET category_id = ?, category_source = 'user', reviewed = 1 WHERE id = ?").run(patch.categoryId, id);
+        markByHand(db, [id], byHand.reviewed);
       }
       if (patch.memo !== undefined) {
         checkMemo(patch.memo);
         db.prepare("UPDATE transactions SET memo = ? WHERE id = ?").run(patch.memo, id);
+        markByHand(db, [id], byHand.memo);
       }
       if (patch.merchant) {
         const merchant = namedMerchant(db, userId, patch.merchant.name);
@@ -162,13 +170,22 @@ export function updateTransaction(db: DatabaseSync, userId: number, id: number, 
         }
         followParent(db, id, row.merchant_id);
       }
-      if (patch.reviewed !== undefined) db.prepare("UPDATE transactions SET reviewed = ? WHERE id = ?").run(Number(patch.reviewed), id);
-      if (patch.hidden !== undefined) db.prepare("UPDATE transactions SET hidden = ? WHERE id = ?").run(Number(patch.hidden), id);
+      if (patch.reviewed !== undefined) {
+        db.prepare("UPDATE transactions SET reviewed = ? WHERE id = ?").run(Number(patch.reviewed), id);
+        markByHand(db, [id], byHand.reviewed);
+      }
+      if (patch.hidden !== undefined) {
+        db.prepare("UPDATE transactions SET hidden = ? WHERE id = ?").run(Number(patch.hidden), id);
+        markByHand(db, [id], byHand.hidden);
+      }
       if (patch.tagIds) {
         checkTags(db, userId, patch.tagIds);
         setTags(db, id, patch.tagIds);
+        markByHand(db, [id], byHand.tags);
       }
     });
+    // A new amount or account is a new thing for the rules to look at.
+    if (patch.amountCents !== undefined || patch.accountId !== undefined) runRules(db, userId, id);
   });
 }
 
@@ -197,6 +214,7 @@ export function bulkEdit(db: DatabaseSync, userId: number, ids: number[], patch:
       if (patch.categoryId !== undefined) {
         checkCategory(db, userId, patch.categoryId);
         set("category_id = ?, category_source = 'user', reviewed = 1", patch.categoryId);
+        markByHand(db, rows, byHand.reviewed);
       }
       if (patch.merchant !== undefined) {
         const merchant = namedMerchant(db, userId, patch.merchant);
@@ -205,9 +223,17 @@ export function bulkEdit(db: DatabaseSync, userId: number, ids: number[], patch:
       if (patch.memo !== undefined) {
         checkMemo(patch.memo);
         set("memo = ?", patch.memo);
+        markByHand(db, rows, byHand.memo);
       }
-      if (patch.reviewed !== undefined) set("reviewed = ?", Number(patch.reviewed));
-      if (patch.hidden !== undefined) set("hidden = ?", Number(patch.hidden));
+      if (patch.reviewed !== undefined) {
+        set("reviewed = ?", Number(patch.reviewed));
+        markByHand(db, rows, byHand.reviewed);
+      }
+      if (patch.hidden !== undefined) {
+        set("hidden = ?", Number(patch.hidden));
+        markByHand(db, rows, byHand.hidden);
+      }
+      if (patch.addTagIds?.length || patch.removeTagIds?.length) markByHand(db, rows, byHand.tags);
       if (patch.addTagIds?.length) {
         checkTags(db, userId, patch.addTagIds);
         db.prepare(`INSERT INTO transaction_tags (transaction_id, tag_id)

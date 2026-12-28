@@ -6,6 +6,7 @@ const pages = [
   { href: "/settings/categories", label: "Categories" },
   { href: "/settings/merchants", label: "Merchants" },
   { href: "/settings/tags", label: "Tags" },
+  { href: "/settings/rules", label: "Rules" },
   { href: "/settings/transactions", label: "Transactions" },
 ];
 

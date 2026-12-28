@@ -712,6 +712,30 @@ export const migrations = [
         AND (t.split_parent_id IS NULL OR EXISTS (SELECT 1 FROM transactions p WHERE p.id = t.split_parent_id AND p.removed_at IS NULL));
     `,
   },
+  {
+    version: 17,
+    // user_fields marks what was set by hand: memo 1, tags 2, hidden 4, reviewed 8, split 16.
+    // Category and merchant already say so through category_source and merchant_locked.
+    sql: `
+      CREATE TABLE rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        position INTEGER NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+        conditions TEXT NOT NULL CHECK (json_valid(conditions)),
+        actions TEXT NOT NULL CHECK (json_valid(actions))
+      ) STRICT;
+      CREATE INDEX rule_user ON rules(user_id, position);
+      ALTER TABLE transaction_changes ADD COLUMN rule_name TEXT;
+      ALTER TABLE transactions ADD COLUMN user_fields INTEGER NOT NULL DEFAULT 0 CHECK (user_fields BETWEEN 0 AND 31);
+      UPDATE transactions SET user_fields =
+        (memo IS NOT NULL)
+        + 2 * EXISTS (SELECT 1 FROM transaction_tags g WHERE g.transaction_id = transactions.id)
+        + 4 * (hidden = 1 OR EXISTS (SELECT 1 FROM transaction_changes c WHERE c.transaction_id = transactions.id AND c.actor = 'user' AND c.field = 'Hidden'))
+        + 8 * EXISTS (SELECT 1 FROM transaction_changes c WHERE c.transaction_id = transactions.id AND c.actor = 'user' AND c.field = 'Reviewed')
+        + 16 * EXISTS (SELECT 1 FROM transactions p WHERE p.split_parent_id = transactions.id);
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

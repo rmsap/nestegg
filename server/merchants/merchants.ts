@@ -28,7 +28,7 @@ export const findMerchant = (db: DatabaseSync, userId: number, id: number) => me
 /** What a new default category or a merge would touch. */
 export function merchantUsage(db: DatabaseSync, userId: number, id: number) {
   const row = db.prepare(`
-    SELECT COUNT(*) AS transactions, COUNT(*) FILTER (WHERE t.category_source IS NOT 'user') AS open
+    SELECT COUNT(*) AS transactions, COUNT(*) FILTER (WHERE COALESCE(t.category_source, '') NOT IN ('user', 'rule')) AS open
     FROM transactions t JOIN accounts a ON a.id = t.account_id
     WHERE a.user_id = ? AND t.merchant_id = ? AND t.removed_at IS NULL
   `).get(userId, id);
@@ -51,6 +51,9 @@ const rowsOf = (db: DatabaseSync, userId: number, id: number) =>
   db.prepare("SELECT t.id FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.user_id = ? AND t.merchant_id = ? AND t.removed_at IS NULL")
     .all(userId, id).map((row) => Number(row.id));
 
+const markNamed = (db: DatabaseSync, ids: number[]) =>
+  db.prepare("UPDATE transactions SET merchant_locked = 1 WHERE id IN (SELECT value FROM json_each(?))").run(JSON.stringify(ids));
+
 const owned = (db: DatabaseSync, userId: number, id: number) =>
   db.prepare("SELECT name, default_category_id FROM merchants WHERE id = ? AND user_id = ?").get(id, userId);
 
@@ -70,6 +73,8 @@ export function editMerchant(db: DatabaseSync, userId: number, id: number,
     const affected = rowsOf(db, userId, id);
     tracked(db, userId, affected, "user", () =>
       db.prepare("UPDATE merchants SET name = ?, default_category_id = ? WHERE id = ? AND user_id = ?").run(name, categoryId, id, userId));
+    // A name the user gave is theirs on the rows that carry it, so no rule replaces it.
+    if (name !== found.name) markNamed(db, affected);
     // A later statement line carrying the new name belongs here too.
     db.prepare("INSERT INTO merchant_aliases (user_id, match_key, merchant_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
       .run(userId, "name:" + normalizeName(name), id);
@@ -80,7 +85,7 @@ export function editMerchant(db: DatabaseSync, userId: number, id: number,
 function applyDefault(db: DatabaseSync, userId: number, id: number, categoryId: number | null) {
   const rows = "merchant_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)";
   if (categoryId !== null) {
-    db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'merchant' WHERE ${rows} AND category_source IS NOT 'user'`)
+    db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'merchant' WHERE ${rows} AND COALESCE(category_source, '') NOT IN ('user', 'rule')`)
       .run(categoryId, id, userId);
   } else {
     db.prepare(`UPDATE transactions SET category_id = NULL, category_source = NULL WHERE ${rows} AND category_source = 'merchant'`).run(id, userId);
@@ -97,7 +102,9 @@ export function mergeMerchants(db: DatabaseSync, userId: number, sourceId: numbe
     db.prepare("UPDATE merchant_aliases SET merchant_id = ? WHERE user_id = ? AND merchant_id = ?").run(targetId, userId, sourceId);
     db.prepare("INSERT INTO merchant_aliases (user_id, match_key, merchant_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
       .run(userId, "name:" + normalizeName(String(source.name)), targetId);
-    tracked(db, userId, rowsOf(db, userId, sourceId), "user", () =>
+    const moved = rowsOf(db, userId, sourceId);
+    markNamed(db, moved);
+    tracked(db, userId, moved, "user", () =>
       db.prepare("UPDATE transactions SET merchant_id = ? WHERE merchant_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)")
         .run(targetId, sourceId, userId));
     db.prepare("DELETE FROM merchants WHERE id = ? AND user_id = ?").run(sourceId, userId);

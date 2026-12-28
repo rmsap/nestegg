@@ -7,7 +7,7 @@ import { uncategorized } from "../../lib/finance";
 import { saveTransactionReview } from "./actions";
 import type { CategoryChoice } from "../../lib/category-choices";
 
-export function CategoryChip({ transactionId, merchant, categoryId, emptyLabel, emptyIcon = "tag", choices }: {
+export function CategoryChip({ transactionId, merchant, categoryId, emptyLabel, emptyIcon = "tag", choices, onSaved }: {
   transactionId: number;
   merchant: string;
   categoryId: number | null;
@@ -15,6 +15,7 @@ export function CategoryChip({ transactionId, merchant, categoryId, emptyLabel, 
   emptyLabel: string;
   emptyIcon?: string;
   choices: CategoryChoice[];
+  onSaved?: (selection: string) => void;
 }) {
   const [value, setOptimisticValue] = useOptimistic(String(categoryId ?? ""));
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +34,9 @@ export function CategoryChip({ transactionId, merchant, categoryId, emptyLabel, 
       setError(null);
       setOptimisticValue(selection);
       try {
-        setError(await saveTransactionReview(data));
+        const message = await saveTransactionReview(data);
+        setError(message);
+        if (!message) onSaved?.(selection);
       } catch {
         setError("Could not save the category. Try again.");
       }

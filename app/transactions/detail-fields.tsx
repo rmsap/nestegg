@@ -11,12 +11,13 @@ import { money } from "../../lib/finance";
 import type { AccountChoice, Named } from "../../server/transactions/choices";
 import type { Detail } from "../../server/transactions/queries";
 import { removeTransaction, saveTransactionField } from "./actions";
+import { AlwaysDoThis } from "./always-do-this";
 
 /** Saves one field and keeps its failure beside it. */
 function useSave(id: number) {
   const [error, setError] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
-  function save(field: string, values: string | string[], extra: Record<string, string> = {}, optimistic?: () => void) {
+  function save(field: string, values: string | string[], extra: Record<string, string> = {}, optimistic?: () => void, saved?: () => void) {
     const data = new FormData();
     data.set("transaction", String(id));
     data.set("field", field);
@@ -26,7 +27,9 @@ function useSave(id: number) {
       setError(null);
       optimistic?.();
       try {
-        setError(await saveTransactionField(data));
+        const message = await saveTransactionField(data);
+        setError(message);
+        if (!message) saved?.();
       } catch {
         setError("Could not save. Try again.");
       }
@@ -60,14 +63,21 @@ export function ReviewToggles({ id, reviewed, hidden }: { id: number; reviewed: 
 export function MerchantField({ id, name }: { id: number; name: string }) {
   const [value, setValue] = useState(name);
   const { save, saving, status } = useSave(id);
+  const [renamed, setRenamed] = useState<{ when: string; rename: string } | null>(null);
   const changed = value.trim() !== name && value.trim() !== "";
+  const rename = (extra: Record<string, string> = {}) => {
+    const next = value.trim(), when = name;
+    setValue(next);
+    save("merchant", next, extra, undefined, () => setRenamed({ when, rename: next }));
+  };
   return <div>
     <Field label="Merchant"><input value={value} maxLength={80} onChange={(event) => setValue(event.currentTarget.value)} /></Field>
     {changed && <div className="mt-2 flex flex-wrap gap-2">
-      <Button size="sm" disabled={saving} onClick={() => save("merchant", value)}>Rename this one</Button>
-      <Button size="sm" disabled={saving} onClick={() => save("merchant", value, { everywhere: "1" })}>Rename everywhere</Button>
+      <Button size="sm" disabled={saving} onClick={() => rename()}>Rename this one</Button>
+      <Button size="sm" disabled={saving} onClick={() => rename({ everywhere: "1" })}>Rename everywhere</Button>
     </div>}
     {status}
+    {renamed && !changed && <div className="mt-2"><AlwaysDoThis query={renamed} /></div>}
   </div>;
 }
 

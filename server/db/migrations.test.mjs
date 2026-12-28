@@ -160,3 +160,26 @@ test("upgrading a populated version 15 database keeps every row, adds default ta
   ]);
   assert.deepEqual(rows("PRAGMA foreign_key_check"), []);
 });
+
+test("upgrading a version 16 database marks what was already set by hand", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("PRAGMA foreign_keys = OFF");
+  for (const migration of migrations.slice(0, 16)) db.exec(migration.sql);
+  db.exec("PRAGMA user_version = 16");
+  db.exec(`
+    INSERT INTO accounts (id, user_id, name, kind, class) VALUES (1, 1, 'Checking', 'bank', 'asset');
+    INSERT INTO transactions (id, date, merchant, account_id, amount_cents, kind, memo, hidden, split_parent_id) VALUES
+      (1, '2026-11-01', 'Plain', 1, -100, 'expense', NULL, 0, NULL), (2, '2026-11-01', 'Noted', 1, -100, 'expense', 'note', 0, NULL),
+      (3, '2026-11-01', 'Tagged', 1, -100, 'expense', NULL, 1, NULL), (4, '2026-11-01', 'Seen', 1, -100, 'expense', NULL, 0, NULL),
+      (5, '2026-11-01', 'Whole', 1, -200, 'expense', NULL, 0, NULL), (6, '2026-11-01', 'Half', 1, -100, 'expense', NULL, 0, 5);
+    INSERT INTO transaction_tags (transaction_id, tag_id) SELECT 3, id FROM tags;
+    INSERT INTO transaction_changes (user_id, transaction_id, field, old_value, new_value, actor, at) VALUES
+      (1, 4, 'Reviewed', 'No', 'Yes', 'user', '2026-11-01T00:00:00Z'), (1, 4, 'Hidden', 'Yes', 'No', 'user', '2026-11-01T00:00:00Z'),
+      (1, 1, 'Reviewed', 'No', 'Yes', 'sync', '2026-11-01T00:00:00Z');
+  `);
+  initialize(db);
+  assert.deepEqual(db.prepare("SELECT user_fields FROM transactions ORDER BY id").all().map((row) => row.user_fields), [0, 1, 6, 12, 16, 0]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM transaction_changes WHERE rule_name IS NULL").get().n, 3);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rules").get().n, 0);
+});

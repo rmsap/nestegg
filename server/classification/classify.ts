@@ -27,22 +27,29 @@ export function categoryForKey(db: DatabaseSync, userId: number, key: string | n
   return named ? Number(named.id) : null;
 }
 
-/** Applies precedence to one row. A row the user decided is never changed. */
+/** Applies precedence to one row. The user's choice needs `overwrite` to change, a rule's choice needs a rule or `reclassify`. */
 export function classifyTransaction(db: DatabaseSync, userId: number, transactionId: number,
-  { categoryKey, lowConfidence = false }: { categoryKey?: string | null; lowConfidence?: boolean } = {}) {
+  { categoryKey, lowConfidence = false, rule, overwrite = false, reclassify = false }:
+  { categoryKey?: string | null; lowConfidence?: boolean; rule?: number; overwrite?: boolean; reclassify?: boolean } = {}) {
   const row = db.prepare(`
     SELECT t.category_id, t.category_source, m.default_category_id AS merchant_category
     FROM transactions t JOIN accounts a ON a.id = t.account_id
     LEFT JOIN merchants m ON m.id = t.merchant_id AND m.user_id = a.user_id
     WHERE t.id = ? AND a.user_id = ?
   `).get(transactionId, userId);
-  if (!row || row.category_source === "user") return false;
+  if (!row || (row.category_source === "user" && !overwrite)) return false;
+  const ruled = row.category_source === "rule" && row.category_id !== null;
+  if (ruled && !rule && !reclassify) return false;
   const enabled = row.merchant_category === null ? undefined
     : db.prepare("SELECT id FROM categories WHERE id = ? AND user_id = ? AND disabled = 0").get(row.merchant_category, userId);
-  const next = classify({ merchant: enabled ? Number(enabled.id) : null, provider: categoryForKey(db, userId, categoryKey) });
-  // Nothing to say leaves the row as it was.
+  const next = classify({ rule, merchant: enabled ? Number(enabled.id) : null, provider: categoryForKey(db, userId, categoryKey) });
+  // Nothing to say leaves the row as it was, unless a rule's choice no longer holds.
+  if (!next && ruled) {
+    db.prepare("UPDATE transactions SET category_id = NULL, category_source = NULL WHERE id = ?").run(transactionId);
+    return true;
+  }
   if (!next || (next.categoryId === row.category_id && next.source === row.category_source)) return false;
-  const review = lowConfidence && next.source === "provider" && next.categoryId !== row.category_id;
+  const review = lowConfidence && !ruled && next.source === "provider" && next.categoryId !== row.category_id;
   db.prepare("UPDATE transactions SET category_id = ?, category_source = ?, reviewed = CASE WHEN ? THEN 0 ELSE reviewed END WHERE id = ?")
     .run(next.categoryId, next.source, Number(review), transactionId);
   return true;
