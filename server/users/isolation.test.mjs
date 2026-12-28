@@ -38,6 +38,7 @@ import { accountChoices, merchantChoices } from "../transactions/choices.ts";
 import { addTransaction, bulkEdit, deleteTransactions, updateTransaction } from "../transactions/mutations.ts";
 import { saveSplit, unsplit } from "../transactions/splits.ts";
 import { preferences, setPreferences } from "./preferences.ts";
+import { dismissVersion, setCheckUpdates, updateStatus } from "../updates/updates.ts";
 import { categoryList, createCategory, editCategory, moveCategory } from "../categories/categories.ts";
 import { addDefaultCategories, missingDefaults } from "../categories/defaults.ts";
 import { backfillUser } from "../classification/backfill.ts";
@@ -829,4 +830,14 @@ test("one user's overview, review, search and layout are closed to another", (t)
 
   deleteUser(db, b.user);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM dashboard_widgets"), 0);
+});
+
+test("one user's update choices leave another's notice alone", (t) => {
+  const { db, a, b } = pair(t);
+  db.exec("INSERT INTO update_check (id, latest_version, checked_at, ok) VALUES (1, '2.0.0', '2026-11-10T00:00:00Z', 1)");
+  setCheckUpdates(db, a, false);
+  dismissVersion(db, a, "2.0.0");
+  assert.equal(updateStatus(db, a, "1.0.0").notice, null);
+  assert.deepEqual({ ...updateStatus(db, b, "1.0.0"), checkedAt: null },
+    { version: "1.0.0", enabled: true, latest: "2.0.0", available: "2.0.0", notice: "2.0.0", checkedAt: null, failed: false });
 });

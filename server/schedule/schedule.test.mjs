@@ -19,6 +19,7 @@ function setup(t) {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   initialize(db);
+  db.exec("DELETE FROM jobs WHERE key = 'check-updates'");
   db.exec(`INSERT INTO providers (key, name, default_sync_interval_minutes, min_sync_interval_minutes, lookback_days) VALUES
     ('fixture', 'Fixture', 360, 15, 10), ('fixture-b', 'Fixture B', 360, 15, 10)`);
   const rows = (sql, ...args) => db.prepare(sql).all(...args).map((row) => ({ ...row }));

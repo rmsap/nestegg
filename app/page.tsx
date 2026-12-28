@@ -12,11 +12,13 @@ import { loadLayout } from "../server/dashboard/layout";
 import { database } from "../server/db/connection";
 import { reviewOffer } from "../server/review/review";
 import { currentUser } from "../server/session";
+import { releaseUrl, updateStatus } from "../server/updates/updates";
 import { preferences } from "../server/users/preferences";
 import { Customize } from "./dashboard/customize";
 import { Strip } from "./dashboard/strip";
 import { render, type Options } from "./dashboard/widgets";
 import { dismissReview } from "./review/actions";
+import { dismissUpdate } from "./settings/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +51,7 @@ export default async function OverviewPage({ searchParams }: {
   const ctx = overview(db, user.id, month, now);
   const layout = loadLayout(db, user.id);
   const offer = reviewOffer(db, user.id, now);
+  const { notice: update } = updateStatus(db, user.id, process.env.NESTEGG_VERSION);
   const base: Record<string, string> = { month: month === currentMonth() ? "" : month, compare: filters.compare === "average" ? "average" : "" };
   const href = (extra: Record<string, string>) => monthHref("/", { ...base, ...extra });
   const options: Options = { compare: base.compare ? "average" : "last", href };
@@ -72,6 +75,14 @@ export default async function OverviewPage({ searchParams }: {
     <PageHeading title="Overview" period={{ month, path: "/", filters: { compare: base.compare } }} action={customize} />
     {typeof filters.notice === "string" && <p className="mb-3 rounded-lg bg-accent px-2.5 py-1.5 text-sm" role="status">{filters.notice}</p>}
     {user.sessionId === null && <p className="mb-3 text-sm text-muted">Sign-in is off. <Link href="/settings/sign-in">Set a password</Link></p>}
+    {update && <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+      <span className="tabular-nums">Nestegg {update} is available</span>
+      <a href={releaseUrl(update)} target="_blank" rel="noopener noreferrer">What&apos;s new</a>
+      <form action={dismissUpdate}>
+        <input type="hidden" name="version" value={update} />
+        <Button type="submit" size="sm">Dismiss</Button>
+      </form>
+    </div>}
     {offer && <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2">
       <span className="font-medium">{monthLabel(offer)} is ready to review</span>
       <div className="flex gap-2">

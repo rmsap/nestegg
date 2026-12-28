@@ -112,6 +112,8 @@ Open `http://<your-server>:3000` and create your sign-in. Do this right away: un
 docker compose pull && docker compose up -d
 ```
 
+Nestegg says on the overview and under **Settings** when there is a new version. It never installs one itself.
+
 Nestegg copies your database to `backups` in its data volume before upgrading it, and does not upgrade if the copy fails. See what changed on the [Releases](https://github.com/rmsap/nestegg/releases) page.
 
 ### Back up
@@ -162,7 +164,7 @@ Built with [Next.js](https://nextjs.org), TypeScript, Tailwind CSS and Node's bu
 
 ## Privacy and Security
 
-- **No telemetry** - Nestegg talks only to the provider you connect
+- **No telemetry** - Nestegg talks to the provider you connect, and once a day to GitHub to see if there is a newer version, which you can turn off under **Settings**
 - **Encrypted credentials** - Bank tokens and provider keys are encrypted on disk with a key that stays on your machine
 - **Password required** - The Docker image shows nothing until you create a sign-in. Guessing is slowed down, and you can sign out any device
 - **Take it with you** - Export everything as JSON or CSV, or delete it all, under **Settings, Data**
