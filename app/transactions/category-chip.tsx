@@ -1,17 +1,19 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
+import { CategoryIcon } from "../../components/ui/category-icon";
 import { ChipPicker } from "../../components/ui/chip-picker";
 import { uncategorized } from "../../lib/finance";
 import { saveTransactionReview } from "./actions";
 import type { CategoryChoice } from "../../lib/category-choices";
 
-export function CategoryChip({ transactionId, merchant, categoryId, emptyLabel, choices }: {
+export function CategoryChip({ transactionId, merchant, categoryId, emptyLabel, emptyIcon = "tag", choices }: {
   transactionId: number;
   merchant: string;
   categoryId: number | null;
   /** What an uncategorized row reads as. */
   emptyLabel: string;
+  emptyIcon?: string;
   choices: CategoryChoice[];
 }) {
   const [value, setOptimisticValue] = useOptimistic(String(categoryId ?? ""));
@@ -39,7 +41,7 @@ export function CategoryChip({ transactionId, merchant, categoryId, emptyLabel, 
   }
 
   return <div>
-    <ChipPicker label={label} color={selected?.color} accessibleLabel={`Category for ${merchant}, currently ${label}`}
+    <ChipPicker label={label} icon={<CategoryIcon icon={selected?.icon ?? emptyIcon} color={selected?.color} size="sm" />} accessibleLabel={`Category for ${merchant}, currently ${label}`}
       optionsLabel="Categories" searchLabel="Find a category" value={value} options={options} disabled={pending} onSelect={save} />
     {pending && <small className="block" role="status">Saving…</small>}
     {error && <small className="block text-danger" role="alert">{error}</small>}

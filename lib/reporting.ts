@@ -18,9 +18,9 @@ export function monthLabel(month: string) {
 }
 
 /** A path with the page's filters and, unless it is left out, a month. */
-export function monthHref(path: string, filters: Record<string, string>, month?: string) {
+export function monthHref(path: string, filters: Record<string, string> | URLSearchParams, month?: string) {
   const query = new URLSearchParams();
-  for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value);
+  for (const [name, value] of filters instanceof URLSearchParams ? filters : Object.entries(filters)) if (value) query.append(name, value);
   if (month) query.set("month", month);
   return query.size ? `${path}?${query}` : path;
 }

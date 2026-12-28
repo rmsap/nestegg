@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { parseColorMode, primaryColor, type ColorMode } from "../../lib/theme.ts";
 import { addDefaultCategories } from "../categories/defaults.ts";
 import { recordEvent } from "../events.ts";
+import { addDefaultTags } from "../tags/tags.ts";
 
 const LOG_N = 15, R = 8, P = 1, KEY = 32;
 const MAXMEM = 256 * 1024 * 1024;
@@ -73,6 +74,7 @@ export function createUser(db: DatabaseSync, input: { username: string; password
     const id = Number(db.prepare("INSERT INTO users (username, password_hash) VALUES (?, ?) RETURNING id").get(username, hash)?.id);
     addDefaultMatcher(db, id);
     addDefaultCategories(db, id);
+    addDefaultTags(db, id);
     recordEvent(db, {
       severity: "info", type: "user.created", actor: "owner", userId: id,
       message: "User created", detail: { username },
@@ -132,6 +134,8 @@ export function deleteUser(db: DatabaseSync, id: number) {
     run("DELETE FROM budget_months WHERE user_id = ?");
     run("DELETE FROM merchant_aliases WHERE user_id = ?");
     run("DELETE FROM merchants WHERE user_id = ?");
+    run("DELETE FROM transaction_changes WHERE user_id = ?");
+    run("DELETE FROM tags WHERE user_id = ?");
     run("DELETE FROM categories WHERE user_id = ?");
     run("DELETE FROM user_providers WHERE user_id = ?");
     run("DELETE FROM sessions WHERE user_id = ?");

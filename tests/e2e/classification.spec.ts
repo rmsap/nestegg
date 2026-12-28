@@ -67,7 +67,7 @@ test("a merchant can be renamed with a default category and merged into another"
 });
 
 test("the category picker searches, and income can be categorized", async ({ page }) => {
-  await page.goto("/transactions?month=2026-10");
+  await page.goto("/transactions?month=2026-10&q=northwind+studio+payroll");
   const chip = page.getByRole("button", { name: /^Category for Northwind Studio Payroll/ }).first();
   await chip.click();
   await page.getByRole("searchbox", { name: "Find a category" }).fill("business");

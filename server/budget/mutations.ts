@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { tracked } from "../transactions/changes.ts";
+
 export class CategoryHierarchyError extends Error {}
 
 export type CategoryChange =
@@ -139,8 +141,10 @@ export function removeCategory(db: DatabaseSync, userId: number, categoryId: num
       (replacement === categoryId || existing.get(replacement, userId)?.type !== found.type)) {
       result = "replacement-required";
     } else if (used.get({ $category: categoryId, $user: userId })) {
-      db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'user'
-        WHERE category_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)`).run(replacement, categoryId, userId);
+      const moved = db.prepare(`SELECT id FROM transactions WHERE category_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)`)
+        .all(categoryId, userId).map((row) => Number(row.id));
+      tracked(db, userId, moved, "user", () => db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'user'
+        WHERE id IN (SELECT value FROM json_each(?))`).run(replacement, JSON.stringify(moved)));
       db.prepare("UPDATE merchants SET default_category_id = ? WHERE default_category_id = ? AND user_id = ?").run(replacement, categoryId, userId);
     }
     if (result === "deleted") db.prepare("DELETE FROM categories WHERE id = ? AND user_id = ?").run(categoryId, userId);

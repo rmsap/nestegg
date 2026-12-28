@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // A separate seeded instance, because these tests lock it.
-test.use({ baseURL: "http://127.0.0.1:3101" });
+const locked = `http://127.0.0.1:${(Number(process.env.NESTEGG_TEST_PORT) || 3100) + 1}`;
+test.use({ baseURL: locked });
 test.describe.configure({ mode: "serial" });
 
 const first = "correct horse battery";
@@ -30,7 +31,7 @@ test("claim, sign out, wrong password, sign in to the asked page and change the 
   });
 
   await page.goto("/sign-in");
-  await expect(page).toHaveURL("http://127.0.0.1:3101/");
+  await expect(page).toHaveURL(`${locked}/`);
   await page.getByRole("link", { name: "Set a password" }).click();
 
   await page.getByLabel("Username").fill("owner");
@@ -65,7 +66,7 @@ test("claim, sign out, wrong password, sign in to the asked page and change the 
   await expect(page.getByText("Written while signed out")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 
-  const other = await browser.newContext({ baseURL: "http://127.0.0.1:3101" });
+  const other = await browser.newContext({ baseURL: locked });
   const phone = await other.newPage();
   await phone.goto("/accounts");
   await signIn(phone, first);

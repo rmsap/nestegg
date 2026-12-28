@@ -9,6 +9,7 @@ import { Panel } from "../../../components/ui/panel";
 import { Select } from "../../../components/ui/select";
 import { Switch } from "../../../components/ui/switch";
 import { categoryHierarchy } from "../../../lib/categories";
+import { signedMoney } from "../../../lib/finance";
 import { readId } from "../../../lib/forms";
 import { categoryList } from "../../../server/categories/categories";
 import { database } from "../../../server/db/connection";
@@ -52,13 +53,19 @@ export default async function MerchantsPage({ searchParams }: {
         action={query ? <ButtonLink href="/settings/merchants" size="sm">Clear search</ButtonLink>
           : <ButtonLink href="/connections" size="sm">Go to Connections</ButtonLink>} />}
       <ul>
-        {list.map((item) => <li key={item.id} className="border-t border-line">
+        {list.map((item) => <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(7rem,auto)] items-center gap-3 border-t border-line compact:grid-cols-[minmax(0,1fr)_auto] compact:gap-y-0">
           <Link href={href({ merchant: String(item.id) })} scroll={false}
-            className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_auto_minmax(7rem,auto)] items-center gap-3 rounded-md py-2 text-ink! hover:bg-accent pointer-coarse:min-h-11 compact:grid-cols-[minmax(0,1fr)_auto] compact:gap-y-0">
-            <span className="min-w-0 font-medium wrap-anywhere">{item.name}</span>
-            <span className="min-w-0 text-sm text-muted wrap-anywhere compact:row-start-2">{names.get(item.default_category_id ?? 0)}</span>
-            <span className="text-right text-sm text-muted tabular-nums compact:row-start-2">{count(item.count, "transaction")}</span>
-            <Amount cents={item.total_cents} className="text-right compact:col-start-2 compact:row-start-1" />
+            className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)] items-center gap-3 rounded-md py-2 text-ink! hover:bg-accent pointer-coarse:min-h-11 compact:row-span-2 compact:grid-cols-1 compact:gap-y-0">
+            <span id={`merchant-${item.id}`} className="min-w-0 font-medium wrap-anywhere">{item.name}</span>
+            <span className="min-w-0 text-sm text-muted wrap-anywhere">{names.get(item.default_category_id ?? 0)}</span>
+          </Link>
+          <Link href={`/transactions?merchant=${item.id}`} aria-describedby={`merchant-${item.id}`}
+            className="text-right text-sm tabular-nums pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:justify-end">
+            {count(item.count, "transaction")}
+          </Link>
+          <Link href={`/transactions?merchant=${item.id}`} aria-label={`Total ${signedMoney(item.total_cents)}`} aria-describedby={`merchant-${item.id}`}
+            className="text-right text-ink!">
+            <Amount cents={item.total_cents} />
           </Link>
         </li>)}
       </ul>

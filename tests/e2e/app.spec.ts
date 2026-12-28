@@ -5,7 +5,7 @@ test("overview, accounts and goals show seeded totals and support sidebar naviga
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText("Posted spending")).toBeVisible();
+  await expect(page.getByText("Total spending")).toBeVisible();
   await expect(page.getByText("Whole Foods Market")).toBeVisible();
 
   await navigation.getByRole("link", { name: "Accounts" }).click();
@@ -46,21 +46,25 @@ test("the sidebar expands on desktop and navigation fits a phone viewport", asyn
 test("transaction search, category filter and reporting month compose", async ({ page }) => {
   await page.goto("/?view=transactions");
   await expect(page).toHaveURL(/\/transactions$/);
-  const category = page.getByRole("combobox", { name: "Category", exact: true });
+  await page.goto("/transactions?month=2026-11");
   await page.getByRole("searchbox", { name: "Search" }).fill(" pantry ORDER ");
-  await category.selectOption("Groceries");
-  await page.getByRole("button", { name: "Filter" }).click();
+  await page.getByRole("searchbox", { name: "Search" }).press("Enter");
+  await page.getByRole("link", { name: "Filters" }).click();
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  await filters.getByRole("checkbox", { name: "Groceries" }).check();
+  await filters.getByRole("button", { name: "Apply" }).click();
+  await expect(filters).toHaveCount(0);
   await expect(page.getByText("Market pantry order")).toBeVisible();
   await expect(page.getByText("Whole Foods Market")).toHaveCount(0);
   await expect(page.getByText("Neighborhood Coffee")).toHaveCount(0);
   await page.getByRole("link", { name: "Previous month" }).click();
-  await expect(page.getByText("October 2026")).toBeVisible();
-  await expect(page.getByText("No matching transactions.")).toBeVisible();
-  await expect(category).toHaveValue("Groceries");
+  await expect(page.getByRole("navigation", { name: "Month" })).toContainText("October 2026");
+  await expect(page.getByText("No matching transactions")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Remove filter Groceries" })).toBeVisible();
 });
 
 test("one click opens the category chip and a new category marks the transaction reviewed", async ({ page }) => {
-  await page.goto("/transactions");
+  await page.goto("/transactions?month=2026-11");
   const review = page.getByRole("button", { name: "Review Whole Foods Market" });
   const chip = page.getByRole("button", { name: /^Category for Whole Foods Market/ });
   await expect(review).toBeVisible();
@@ -80,7 +84,7 @@ test("one click opens the category chip and a new category marks the transaction
 });
 
 test("inline review saves a memo that remains collapsed until opened", async ({ page }) => {
-  await page.goto("/transactions");
+  await page.goto("/transactions?month=2026-11");
   await expect(page.getByText(/Rewards card · Pending/)).toBeVisible();
   const review = page.getByRole("button", { name: "Review Northline Outfitters" });
   await review.click();
@@ -134,11 +138,10 @@ test("budget categories can be added, edited and deleted with transaction reassi
   await page.getByRole("button", { name: "Delete category" }).click();
   await expect(status).toHaveText("Category deleted.");
   await expect(page.getByRole("heading", { name: "Other essentials", exact: true })).toHaveCount(0);
-  await page.goto("/transactions");
+  await page.goto("/transactions?month=2026-11&q=utilities+and+insurance");
   const rent = page.getByRole("button", { name: "Category for Utilities and insurance, currently Test subscriptions" });
   await expect(rent).toBeVisible();
-  await expect(rent).toHaveCSS("font-weight", "700");
-  await expect(rent).toHaveCSS("--theme-primary", "#336699");
+  await expect(rent.locator("span[style]")).toHaveAttribute("style", /#336699|51, 102, 153/);
 });
 
 test("appearance follows the device and previews, saves and resets changes", async ({ page }) => {

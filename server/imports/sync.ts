@@ -6,6 +6,9 @@ import { allocateGoalFunds } from "../goals/goals.ts";
 import { cleanMerchant } from "../merchants/clean.ts";
 import { resolveMerchant } from "../merchants/resolve.ts";
 import { decrypt } from "../secrets.ts";
+import { tracked } from "../transactions/changes.ts";
+import { followParent, reconcileSplit } from "../transactions/splits.ts";
+import { preferences } from "../users/preferences.ts";
 import { providerSettings } from "./provider-settings.ts";
 import { ProviderError } from "./transaction-provider.ts";
 import type { ProviderAccount, ProviderAdapter, ProviderContext, ProviderTransaction } from "./transaction-provider.ts";
@@ -77,7 +80,7 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
       RETURNING id
     `);
     const find = db.prepare(`SELECT id, date, amount_cents, kind, pending, removed_at, original_description, merchant_id,
-      counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date FROM transactions WHERE account_id = ? AND external_id = ?`);
+      counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date, merchant_locked FROM transactions WHERE account_id = ? AND external_id = ?`);
     const insert = db.prepare(`
       INSERT INTO transactions (date, merchant, original_description, account_id, amount_cents, kind, pending, external_id, first_seen_sync_run_id,
         counterparty, provider_category, provider_confidence, provider_merchant_id, authorized_date)
@@ -88,18 +91,28 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
     const setMerchant = db.prepare("UPDATE transactions SET merchant_id = ? WHERE id = ?");
     const write = (id: number, entry: ProviderTransaction, previous?: Record<string, unknown>) => {
       const counterparty = entry.counterparty ?? null, merchantId = entry.merchantId ?? null;
-      // A row keeps its merchant until the provider names a different one.
-      if (!previous || previous.merchant_id === null || previous.original_description !== entry.description ||
-        previous.counterparty !== counterparty || previous.provider_merchant_id !== merchantId) {
+      // A row keeps its merchant until the provider names a different one, and for good once the user has chosen it.
+      if (!previous || previous.merchant_id === null || (!previous.merchant_locked && (previous.original_description !== entry.description ||
+        previous.counterparty !== counterparty || previous.provider_merchant_id !== merchantId))) {
         setMerchant.run(resolveMerchant(db, userId, { description: entry.description, counterparty, providerMerchantId: merchantId }), id);
       }
-      classifyTransaction(db, userId, id, entry);
+      classifyTransaction(db, userId, id, { ...entry, lowConfidence: entry.lowConfidence && reviewMode !== "none" });
     };
     const save = (id: number, entry: ProviderTransaction, previous: Record<string, unknown>) => {
-      update.run(entry.externalId, entry.date, cleanMerchant(entry.description), entry.description, entry.amountCents, entry.kind, Number(entry.pending),
-        entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null, entry.authorizedDate ?? null, id);
-      write(id, entry, previous);
+      const parts = db.prepare("SELECT id FROM transactions WHERE split_parent_id = ?").all(id).map((part) => Number(part.id));
+      tracked(db, userId, [id, ...parts], "sync", () => {
+        update.run(entry.externalId, entry.date, cleanMerchant(entry.description), entry.description, entry.amountCents, entry.kind, Number(entry.pending),
+          entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null, entry.authorizedDate ?? null, id);
+        write(id, entry, previous);
+        if (parts.length) {
+          followParent(db, id, previous.merchant_id as number | null);
+          reconcileSplit(db, userId, id);
+        }
+      }, now);
     };
+    const { reviewMode } = preferences(db, userId);
+    // Which new rows ask to be looked at is the user's choice.
+    const flag = db.prepare("UPDATE transactions SET reviewed = CASE WHEN ? = 'all' OR (? = 'uncertain' AND (category_id IS NULL OR ?)) THEN 0 ELSE 1 END WHERE id = ?");
     ensureCategories(db, userId);
     const vanished = db.prepare(`
       SELECT id, external_id FROM transactions
@@ -151,6 +164,7 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
             entry.externalId, syncRunId, entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null,
             entry.authorizedDate ?? null)?.id);
           write(id, entry);
+          flag.run(reviewMode, reviewMode, Number(Boolean(entry.lowConfidence)), id);
           added++;
         } else if (existing.pending === 1 || pending === 0) {
           const changed = existing.date !== entry.date || existing.original_description !== entry.description ||

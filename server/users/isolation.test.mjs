@@ -18,7 +18,15 @@ import {
 import { syncConnection } from "../imports/sync.ts";
 import { syncDueConnections } from "../schedule/sync-job.ts";
 import { decrypt } from "../secrets.ts";
-import { transactions } from "../transactions/queries.ts";
+import { dayNets, listTransactions, matchingIds, summarize, transactionDetail, transactions } from "../transactions/queries.ts";
+import { parseFilter } from "../../lib/transaction-filters.ts";
+import { spendFromGoal } from "../goals/spending.ts";
+import { createTag, deleteTag, editTag, tagList } from "../tags/tags.ts";
+import { changeHistory } from "../transactions/changes.ts";
+import { accountChoices, merchantChoices } from "../transactions/choices.ts";
+import { addTransaction, bulkEdit, deleteTransactions, updateTransaction } from "../transactions/mutations.ts";
+import { saveSplit, unsplit } from "../transactions/splits.ts";
+import { preferences, setPreferences } from "./preferences.ts";
 import { categoryList, createCategory, editCategory, moveCategory } from "../categories/categories.ts";
 import { addDefaultCategories, missingDefaults } from "../categories/defaults.ts";
 import { backfillUser } from "../classification/backfill.ts";
@@ -26,7 +34,7 @@ import { classifyTransaction } from "../classification/classify.ts";
 import { findMerchant, editMerchant, merchantList, merchantUsage, mergeMerchants } from "../merchants/merchants.ts";
 import { resolveMerchant } from "../merchants/resolve.ts";
 import { saveReview } from "../transactions/mutations.ts";
-import { createUser, userAppearance } from "./users.ts";
+import { createUser, deleteUser, userAppearance } from "./users.ts";
 
 const key = randomBytes(32);
 const T0 = new Date("2026-11-10T12:00:00.000Z");
@@ -384,4 +392,63 @@ test("categories and merchants of one user are invisible to and unchangeable by 
   backfillUser(db, a.user);
   assert.equal(state(), before);
   assert.ok(other);
+});
+
+test("one user's ledger, tags, history and settings are closed to another", (t) => {
+  const { db, a, b } = world(t);
+  const today = "2026-11-15";
+  const tag = (user) => tagList(db, user).find((item) => item.name === "Tax").id;
+  const theirs = addTransaction(db, b.user, { accountId: b.account, date: "2026-11-07", merchant: "Bravo Manual", amountCents: -900,
+    categoryId: b.category, memo: null, tagIds: [tag(b.user)], adjust: true }, today);
+  updateTransaction(db, b.user, theirs, { memo: "private" }, today);
+  const merchant = Number(db.prepare("SELECT merchant_id FROM transactions WHERE id = ?").get(theirs).merchant_id);
+
+  for (const query of ["", `category=${b.category}`, `account=${b.account}`, `merchant=${merchant}`, `tag=${tag(b.user)}`, "q=Bravo"]) {
+    const filter = parseFilter(query);
+    const mine = listTransactions(db, a.user, filter, { today }).rows;
+    assert.ok(mine.every((row) => row.merchant.startsWith("Alpha") && row.tags.length === 0), query);
+    assert.equal(summarize(db, a.user, filter, today).count, mine.length, query);
+    assert.equal(matchingIds(db, a.user, filter, today).length, mine.length, query);
+  }
+  assert.deepEqual(dayNets(db, a.user, parseFilter(""), today, ["2026-11-07"]), {});
+  assert.equal(transactionDetail(db, a.user, theirs), null);
+  assert.deepEqual(changeHistory(db, a.user, theirs), []);
+  assert.ok(changeHistory(db, b.user, theirs).length);
+  assert.deepEqual(accountChoices(db, a.user).map((item) => item.id), [a.account]);
+  assert.ok(!merchantChoices(db, a.user).some((item) => item.id === merchant));
+  assert.ok(tagList(db, a.user).every((item) => item.count === 0));
+
+  const state = () => owned(db, b.user) + JSON.stringify([
+    rows(db, "SELECT * FROM tags WHERE user_id = ? ORDER BY id", b.user), rows(db, "SELECT * FROM transaction_tags ORDER BY 1, 2"),
+    rows(db, "SELECT * FROM transaction_changes WHERE user_id = ? ORDER BY id", b.user), preferences(db, b.user),
+  ]);
+  const before = state();
+  const gone = /no longer available/;
+  const half = { amountCents: -450, categoryId: null, memo: null };
+  for (const id of [theirs, GONE]) {
+    assert.match(message(() => updateTransaction(db, a.user, id, { memo: "x", hidden: true }, today)), gone);
+    assert.match(message(() => deleteTransactions(db, a.user, [a.loose, id], today)), gone);
+    assert.match(message(() => bulkEdit(db, a.user, [a.loose, id], { memo: "x" })), /selection changed/);
+    assert.match(message(() => saveSplit(db, a.user, id, [half, half])), gone);
+    assert.match(message(() => unsplit(db, a.user, id)), gone);
+  }
+  assert.throws(() => spendFromGoal(db, a.user, GONE, theirs));
+  const values = { accountId: a.account, date: today, merchant: "Mine", amountCents: -1, categoryId: null, memo: null, tagIds: [], adjust: true };
+  assert.match(message(() => addTransaction(db, a.user, { ...values, accountId: b.account }, today)), /your accounts/);
+  assert.match(message(() => addTransaction(db, a.user, { ...values, categoryId: b.category }, today)), gone);
+  assert.match(message(() => addTransaction(db, a.user, { ...values, tagIds: [tag(b.user)] }, today)), gone);
+  assert.match(message(() => updateTransaction(db, a.user, a.loose, { tagIds: [tag(b.user)] }, today)), gone);
+  assert.match(message(() => updateTransaction(db, a.user, a.loose, { categoryId: b.category }, today)), gone);
+  assert.match(message(() => bulkEdit(db, a.user, [a.loose], { addTagIds: [tag(b.user)] })), gone);
+  assert.match(message(() => bulkEdit(db, a.user, [a.loose], { categoryId: b.category })), gone);
+  assert.match(message(() => editTag(db, a.user, tag(b.user), "Hijack", "#112233")), gone);
+  assert.match(message(() => deleteTag(db, a.user, tag(b.user))), gone);
+  createTag(db, a.user, "Shared", "#112233");
+  setPreferences(db, a.user, { reviewMode: "none", countPending: false });
+  assert.equal(state(), before);
+
+  updateTransaction(db, a.user, a.loose, { tagIds: [tag(a.user)], memo: "mine" }, today);
+  deleteUser(db, a.user);
+  assert.equal(state(), before);
+  assert.deepEqual(rows(db, "PRAGMA foreign_key_check"), []);
 });

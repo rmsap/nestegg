@@ -26,9 +26,10 @@ test("categories can be grouped, filtered by parent and returned to the top leve
   await parentLimit.fill("");
   await parentLimit.press("Enter");
   await expect(parent.getByText("Budget from children", { exact: true })).toBeVisible();
-  await page.goto("/transactions");
-  await page.getByRole("combobox", { name: "Category", exact: true }).selectOption({ label: "Necessary" });
-  await page.getByRole("button", { name: "Filter" }).click();
+  await page.goto("/transactions?month=2026-11");
+  await page.getByRole("link", { name: "Filters" }).click();
+  await page.getByRole("dialog", { name: "Filters" }).getByRole("checkbox", { name: "Necessary" }).check();
+  await page.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByText("Market pantry order", { exact: true })).toBeVisible();
   await expect(page.getByText("Metro transit", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /^Category for Market pantry order/ }).click();

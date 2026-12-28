@@ -6,12 +6,12 @@ const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 const focusables = (panel: HTMLElement | null) =>
   [...panel?.querySelectorAll<HTMLElement>(focusable) ?? []].filter((element) => element.offsetParent !== null);
 
-/** Focus, Tab trapping, Escape and scroll lock for an overlay that closes by going to a URL. */
-export function useDialog(closeHref: string, title: string) {
+/** Focus, Tab trapping, Escape and scroll lock for an overlay that closes by going to a URL or calling back. */
+export function useDialog(close: string | (() => void), title: string) {
   const router = useRouter();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const leave = () => router.push(closeHref, { scroll: false });
+  const leave = () => typeof close === "string" ? router.push(close, { scroll: false }) : close();
   const escape = useEffectEvent(leave);
 
   useEffect(() => {

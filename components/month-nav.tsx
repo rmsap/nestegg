@@ -9,7 +9,7 @@ export function MonthNav({ month, path, filters = {} }: {
   month: string;
   path: string;
   /** Other search params to keep while changing month. */
-  filters?: Record<string, string>;
+  filters?: Record<string, string> | URLSearchParams;
 }) {
   const link = (offset: number, label: string, icon: React.ReactNode) => {
     const target = parseMonth(addMonths(month, offset));

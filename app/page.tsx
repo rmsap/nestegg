@@ -7,12 +7,13 @@ import { PageHeading } from "../components/page-heading";
 import { ButtonLink } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { Panel } from "../components/ui/panel";
-import { budgetTotals, categories, postedSpending, uncategorizedSpending } from "../server/budget/queries";
+import { budgetTotals, categories, monthSpending, uncategorizedSpending } from "../server/budget/queries";
 import { addMonths, daysInMonth, today } from "../lib/dates";
 import { currentMonth, monthLabel, reportingMonth } from "../lib/reporting";
 import { cumulativeSpending } from "../lib/spending";
 import { accounts, knownNetWorth } from "../server/accounts/queries";
 import { transactions } from "../server/transactions/queries";
+import { preferences } from "../server/users/preferences";
 import { database } from "../server/db/connection";
 import { currentUser } from "../server/session";
 
@@ -41,6 +42,7 @@ export default async function OverviewPage({ searchParams }: {
   const month = reportingMonth(filters.month);
   const user = await currentUser();
   const db = database();
+  const { countPending } = preferences(db, user.id);
   const { planned, spent } = budgetTotals(categories(db, user.id, month), uncategorizedSpending(db, user.id, month));
   const activity = transactions(db, user.id, month);
   const recent = activity.slice(0, 5);
@@ -62,11 +64,11 @@ export default async function OverviewPage({ searchParams }: {
     {user.sessionId === null && <p className="mb-4 text-sm text-muted">Sign-in is off. <Link href="/settings/sign-in">Set a password</Link></p>}
     <MetricGrid>
       <Metric label="Left to spend" value={planned - spent} href={"/budget?month=" + month} />
-      <Metric label="Posted spending" value={postedSpending(db, user.id, month)} href={"/transactions?month=" + month} />
+      <Metric label={countPending ? "Total spending" : "Posted spending"} value={monthSpending(db, user.id, month)} href={"/transactions?month=" + month} />
       {hasBalances && <Metric label={allBalances ? "Net worth" : "Net worth from known balances"}
         value={knownNetWorth(accountList)} href="/accounts" />}
     </MetricGrid>
-    <Panel className="mb-4" heading="Spending" headingAside={<span className="text-sm text-muted">Posted, running total</span>}>
+    <Panel className="mb-4" heading="Spending" headingAside={<span className="text-sm text-muted">{countPending ? "Running total" : "Posted, running total"}</span>}>
       {hasSpending
         ? <AreaChart label={`Spending by day, ${monthLabel(month)} against ${monthLabel(previous)}`} zero
           labels={Array.from({ length: days }, (_, index) => `Day ${index + 1}`)}

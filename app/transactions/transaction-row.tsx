@@ -1,10 +1,16 @@
 "use client";
 
-import { ChevronRight, Target, TriangleExclamationPoint } from "lucide-react";
+import { ChevronRight, EyeOff, Split, StickyNote, Target } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
+import { Amount } from "../../components/ui/amount";
 import { Button } from "../../components/ui/button";
-import { money, uncategorized } from "../../lib/finance";
+import { CategoryIcon } from "../../components/ui/category-icon";
+import { Checkbox } from "../../components/ui/checkbox";
+import { Mark } from "../../components/ui/mark";
 import type { CategoryChoice } from "../../lib/category-choices";
+import { uncategorized } from "../../lib/finance";
 import type { GoalChoice } from "../../server/goals/goals";
 import type { Transaction } from "../../server/transactions/queries";
 import { saveTransactionReview } from "./actions";
@@ -12,38 +18,39 @@ import { CategoryChip } from "./category-chip";
 import { CategoryOptions } from "./category-options";
 import { GoalSpendPicker } from "./goal-spend-picker";
 
-const expansionCard = "col-start-2 col-end-[-1] mt-1 rounded-lg border border-line bg-inset p-2.5 compact:row-start-3";
+const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const expansionCard = "col-span-full mt-1 rounded-lg border border-line bg-inset p-2.5 ms-16 compact:ms-0 compact:row-start-3";
+const iconButton = "grid size-7 cursor-pointer place-items-center rounded-md text-muted hover:bg-accent hover:text-ink pointer-coarse:size-11";
 
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  month: "short", day: "numeric", timeZone: "UTC",
-});
-
-export function TransactionRow({ transaction, categoryChoices, goalChoices, hasLeadingColumn }: {
+export function TransactionRow({ transaction, href, categoryChoices, goalChoices, showDate, selection, active }: {
   transaction: Transaction;
+  /** Opens the transaction's panel. */
+  href: string;
   categoryChoices?: CategoryChoice[];
   goalChoices?: GoalChoice[];
-  hasLeadingColumn: boolean;
+  showDate?: boolean;
+  selection?: { checked: boolean; onChange: (checked: boolean) => void };
+  /** The row the keyboard is on. */
+  active?: boolean;
 }) {
   const [expansion, setExpansion] = useState<"memo" | "review" | "goal" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
+  const reviewTrigger = useRef<HTMLButtonElement>(null);
+  const memoTrigger = useRef<HTMLButtonElement>(null);
   const goalTrigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const { id, merchant, account, date, category, category_id, pending, reviewed, memo } = transaction;
-  const disclosure = memo ? "memo" : categoryChoices && !pending && !reviewed ? "review" : null;
-  const open = disclosure !== null && expansion === disclosure;
-  const isMemo = disclosure === "memo";
-  const goalOpen = expansion === "goal";
+  const { id, merchant, account, date, category, category_id, category_icon, pending, reviewed, memo, tags } = transaction;
+  const needsReview = Boolean(categoryChoices) && !reviewed;
+  // A panel whose reason has gone, such as a review that is done, closes with it.
+  const open = expansion === "review" && !needsReview ? null : expansion === "memo" && !memo ? null : expansion;
   const showGoal = goalChoices && (transaction.goal_name || goalChoices.length > 0);
-  const merchantColumn = hasLeadingColumn ? "compact:col-start-2" : "compact:col-start-1";
-  const amountColumn = hasLeadingColumn ? "compact:col-start-3" : "compact:col-start-2";
-
-  function toggle() {
-    if (saving || !disclosure) return;
+  const toggle = (next: "memo" | "review" | "goal") => {
+    if (saving) return;
     setError(null);
-    setExpansion(open ? null : disclosure);
-  }
+    setExpansion(open === next ? null : next);
+  };
 
   function save(data: FormData) {
     if (saving) return;
@@ -59,54 +66,78 @@ export function TransactionRow({ transaction, categoryChoices, goalChoices, hasL
     });
   }
 
-  return <div className={`col-span-full grid grid-cols-subgrid items-center gap-y-1 border-t border-line py-1.5 wrap-anywhere ${isMemo ? "cursor-pointer" : ""}`}
-    onClick={isMemo ? (event) => {
-      if (event.target instanceof Element &&
-        !event.target.closest("button, a, input, select, [data-row-panel]") &&
-        !window.getSelection()?.toString()) toggle();
-    } : undefined}
+  return <div data-row={id} aria-current={active ? "true" : undefined}
+    className="grid cursor-pointer grid-cols-[1.5rem_2rem_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_7rem_7.5rem_1.75rem] items-center gap-x-2.5 gap-y-1 border-t border-line px-1 py-1.5 wrap-anywhere hover:bg-inset aria-[current=true]:bg-accent max-lg:grid-cols-[1.5rem_2rem_minmax(0,1.3fr)_minmax(0,1.2fr)_5rem_7rem_1.75rem] pointer-coarse:max-lg:grid-cols-[1.5rem_2rem_minmax(0,1.2fr)_minmax(0,1.2fr)_auto_7rem_2.75rem] compact:grid-cols-[1.5rem_minmax(0,1fr)_auto_1.75rem]"
+    onClick={(event) => {
+      if (event.target instanceof Element && !event.target.closest("button, a, input, select, label, [data-row-panel], [data-popover]") &&
+        !window.getSelection()?.toString()) router.push(href, { scroll: false });
+    }}
     onKeyDown={(event) => {
-      if (event.defaultPrevented || event.key !== "Escape" || saving || (!open && !goalOpen)) return;
+      if (event.defaultPrevented || event.key !== "Escape" || saving || !open) return;
       event.preventDefault();
       setExpansion(null);
-      (goalOpen ? goalTrigger : trigger).current?.focus();
+      ({ memo: memoTrigger, review: reviewTrigger, goal: goalTrigger })[open].current?.focus();
     }}>
-    {disclosure ? <button type="button" ref={trigger}
-      className={`grid w-(--review-width) min-h-(--review-width) cursor-pointer place-items-center compact:col-start-1 compact:row-start-1 compact:row-span-2 ${isMemo ? "text-primary-text aria-expanded:[&>svg]:rotate-90" : "rounded-full bg-warning text-warning-text"}`}
-      aria-label={isMemo ? `${open ? "Hide" : "Show"} memo for ${merchant}` : `Review ${merchant}`}
-      aria-expanded={open} aria-controls={open ? panelId : undefined}
-      title={isMemo ? undefined : "Needs review"} aria-disabled={saving}
-      onClick={toggle}>
-      {isMemo ? <ChevronRight size={17} aria-hidden="true" /> : <TriangleExclamationPoint size={17} aria-hidden="true" />}
-    </button> : hasLeadingColumn && <div className="compact:col-start-1 compact:row-start-1 compact:row-span-2" />}
-    <div className={`compact:row-start-1 ${merchantColumn}`}><strong>{merchant}</strong></div>
-    <span className={`text-sm text-muted compact:row-start-2 ${merchantColumn}`}>
-      {dateFormat.format(new Date(date))} · {account}{pending ? " · Pending" : ""}
-    </span>
-    <div className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 compact:row-start-2 ${amountColumn}`}>
+    <div className="grid place-items-center compact:col-start-1 compact:row-start-1">
+      {selection ? <Checkbox label={`Select ${merchant}`} labelHidden checked={selection.checked}
+        onChange={(event) => selection.onChange(event.currentTarget.checked)} />
+        : needsReview && <button type="button" ref={reviewTrigger} className="grid size-6 cursor-pointer place-items-center rounded-full hover:bg-accent pointer-coarse:size-11"
+          aria-label={`Review ${merchant}`} title="Needs review" aria-expanded={open === "review"}
+          aria-controls={open === "review" ? panelId : undefined} onClick={() => toggle("review")}>
+          <span aria-hidden="true" className="size-2 rounded-full bg-caution-fill" />
+        </button>}
+    </div>
+    <span className="compact:hidden"><Mark name={merchant} /></span>
+    <div className="min-w-0 compact:col-start-2 compact:row-start-1">
+      <Link href={href} scroll={false} className="font-medium text-ink! hover:underline">{merchant}</Link>
+      {showDate && <span className="block text-sm text-muted">{dateFormat.format(new Date(date))}</span>}
+    </div>
+    <div className="flex min-w-0 items-center compact:col-start-2 compact:row-start-2">
       {categoryChoices
-        ? <CategoryChip transactionId={id} merchant={merchant} categoryId={category_id} emptyLabel={category} choices={categoryChoices} />
-        : <span>{category}</span>}
-      {showGoal && <button type="button" ref={goalTrigger} aria-expanded={goalOpen}
-        aria-controls={goalOpen ? panelId : undefined}
+        ? <CategoryChip transactionId={id} merchant={merchant} categoryId={category_id} emptyLabel={category} emptyIcon={category_icon}
+          choices={categoryChoices} />
+        : <span className="flex items-center gap-2 text-sm">
+          <CategoryIcon icon={category_icon} color={transaction.category_color ?? undefined} size="sm" />{category}
+        </span>}
+    </div>
+    <span className="min-w-0 text-sm text-muted max-lg:hidden compact:col-start-2 compact:row-start-3 compact:block">
+      {account}{pending ? " · Pending" : ""}
+    </span>
+    <div className="flex items-center justify-end gap-0.5 compact:col-start-3 compact:row-start-2">
+      {tags.map((tag) => <span key={tag.id} title={tag.name} className="size-2.5 rounded-full" style={{ background: tag.color }}>
+        <span className="sr-only">Tagged {tag.name}</span>
+      </span>)}
+      {transaction.split_parent_id !== null && <span title="Split" className="grid size-7 place-items-center text-muted">
+        <Split size={15} aria-hidden="true" /><span className="sr-only">Split</span>
+      </span>}
+      {Boolean(transaction.hidden) && <span title="Hidden" className="grid size-7 place-items-center text-muted">
+        <EyeOff size={15} aria-hidden="true" /><span className="sr-only">Hidden</span>
+      </span>}
+      {memo && <button type="button" ref={memoTrigger} className={iconButton} aria-label={`${open === "memo" ? "Hide" : "Show"} memo for ${merchant}`}
+        aria-expanded={open === "memo"} aria-controls={open === "memo" ? panelId : undefined} onClick={() => toggle("memo")}>
+        <StickyNote size={15} aria-hidden="true" />
+      </button>}
+      {showGoal && <button type="button" ref={goalTrigger} aria-expanded={open === "goal"} aria-controls={open === "goal" ? panelId : undefined}
         aria-label={transaction.goal_name ? `Goal funds for ${merchant}` : `Use goal funds for ${merchant}`}
         title={transaction.goal_name ?? "Use goal funds"} disabled={saving}
-        className={`grid size-7 cursor-pointer place-items-center rounded-md text-primary-text hover:bg-accent pointer-coarse:size-11 ${transaction.goal_name ? "bg-accent" : ""}`}
-        onClick={() => setExpansion(goalOpen ? null : "goal")}>
-        <Target size={16} aria-hidden="true" />
+        className={`${iconButton} ${transaction.goal_name ? "bg-accent text-primary-text!" : ""}`} onClick={() => toggle("goal")}>
+        <Target size={15} aria-hidden="true" />
       </button>}
     </div>
-    <strong className={`text-right whitespace-nowrap tabular-nums compact:row-start-1 ${amountColumn}`}>{money(transaction.amount_cents)}</strong>
-    {open && isMemo && <div id={panelId} data-row-panel className={`${expansionCard} cursor-text`}>
+    <strong className="text-right font-medium compact:col-start-3 compact:row-start-1"><Amount cents={transaction.amount_cents} /></strong>
+    <Link href={href} scroll={false} aria-label={`Open ${merchant}`}
+      className="grid size-7 place-items-center rounded-md text-muted! hover:bg-accent compact:col-start-4 compact:row-start-1 pointer-coarse:size-11">
+      <ChevronRight size={16} aria-hidden="true" />
+    </Link>
+    {open === "memo" && <div id={panelId} data-row-panel className={`${expansionCard} cursor-text`}>
       <strong>Memo</strong>
       <p className="mt-1 whitespace-pre-wrap">{memo}</p>
     </div>}
-    {open && disclosure === "review" && <form id={panelId} data-row-panel
-      className={`${expansionCard} me-[calc(var(--review-width)+var(--activity-gap))] flex min-w-0 flex-wrap items-center gap-2`}
+    {open === "review" && <form id={panelId} data-row-panel className={`${expansionCard} flex min-w-0 cursor-auto flex-wrap items-center gap-2`}
       onSubmit={(event) => {
-      event.preventDefault();
-      save(new FormData(event.currentTarget));
-    }}>
+        event.preventDefault();
+        save(new FormData(event.currentTarget));
+      }}>
       <input type="hidden" name="transaction" value={id} />
       {categoryChoices && <select name="category" aria-label="Category" className="max-w-[min(220px,100%)] flex-[1_1_140px]"
         defaultValue={String(category_id ?? "")} disabled={saving}>
@@ -114,15 +145,12 @@ export function TransactionRow({ transaction, categoryChoices, goalChoices, hasL
         <CategoryOptions choices={categoryChoices.filter((choice) => !choice.disabled || choice.id === category_id)} value={(choice) => choice.id} />
       </select>}
       <input type="text" name="memo" className="flex-[3_1_160px]" aria-label="Memo (optional)" placeholder="Memo (optional)"
-        maxLength={500} disabled={saving} />
-      <Button type="submit" variant="primary" className="ms-auto" disabled={saving}>
-        {saving ? "Saving…" : "Categorize"}
-      </Button>
+        defaultValue={memo ?? ""} maxLength={500} disabled={saving} />
+      <Button type="submit" variant="primary" className="ms-auto" disabled={saving}>{saving ? "Saving…" : "Categorize"}</Button>
       {error && <small className="basis-full text-danger" role="alert">{error}</small>}
     </form>}
-    {goalChoices && showGoal && goalOpen && <div id={panelId} data-row-panel className={expansionCard}>
-      <GoalSpendPicker transaction={transaction} choices={goalChoices}
-        onSaved={() => setExpansion((current) => current === "goal" ? null : current)} />
+    {goalChoices && showGoal && open === "goal" && <div id={panelId} data-row-panel className={`${expansionCard} cursor-auto`}>
+      <GoalSpendPicker transaction={transaction} choices={goalChoices} onSaved={() => setExpansion((current) => current === "goal" ? null : current)} />
     </div>}
   </div>;
 }

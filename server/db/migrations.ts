@@ -655,6 +655,63 @@ export const migrations = [
         AND NOT EXISTS (SELECT 1 FROM transactions s WHERE s.split_parent_id = t.id AND s.removed_at IS NULL);
     `,
   },
+  {
+    version: 16,
+    // The ledger view now reads users too, so rebuilding that table also means dropping and recreating it.
+    sql: `
+      DROP VIEW ledger;
+      ALTER TABLE users ADD COLUMN review_mode TEXT NOT NULL DEFAULT 'uncertain' CHECK (review_mode IN ('all', 'uncertain', 'none'));
+      ALTER TABLE users ADD COLUMN count_pending INTEGER NOT NULL DEFAULT 1 CHECK (count_pending IN (0,1));
+      ALTER TABLE transactions ADD COLUMN user_date TEXT CHECK (length(user_date) = 10);
+      ALTER TABLE transactions ADD COLUMN merchant_locked INTEGER NOT NULL DEFAULT 0 CHECK (merchant_locked IN (0,1));
+      ALTER TABLE transactions ADD COLUMN balance_delta_cents INTEGER;
+      CREATE INDEX transaction_shown_date ON transactions(COALESCE(user_date, date), id);
+
+      CREATE TABLE tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 40),
+        color TEXT NOT NULL CHECK (length(color) = 7 AND color GLOB '#*'),
+        UNIQUE (user_id, name)
+      ) STRICT;
+      CREATE TABLE transaction_tags (
+        transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+        PRIMARY KEY (transaction_id, tag_id)
+      ) STRICT;
+      CREATE INDEX transaction_tag_tag ON transaction_tags(tag_id);
+      CREATE TABLE transaction_changes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        field TEXT NOT NULL CHECK (length(field) BETWEEN 1 AND 30),
+        old_value TEXT NOT NULL,
+        new_value TEXT NOT NULL,
+        actor TEXT NOT NULL CHECK (actor IN ('user', 'sync', 'rule', 'import')),
+        at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX transaction_change_row ON transaction_changes(transaction_id);
+      INSERT INTO tags (user_id, name, color) SELECT id, 'Tax', '#2f7d5b' FROM users;
+      INSERT INTO tags (user_id, name, color) SELECT id, 'Reimburse', '#8a5a9e' FROM users;
+
+      CREATE VIEW ledger AS
+      SELECT t.id, a.user_id, COALESCE(t.user_date, t.date) AS date, t.date AS synced_date, t.authorized_date,
+        t.amount_cents, t.kind, COALESCE(c.type, t.kind) AS type,
+        t.account_id, a.name AS account_name, a.kind AS account_kind, a.class AS account_class, a.currency,
+        c.id AS category_id, c.name AS category_name,
+        m.id AS merchant_id, COALESCE(m.name, t.merchant) AS merchant, t.original_description, t.category_source,
+        t.pending, t.hidden, t.reviewed, t.memo, t.split_parent_id, t.source,
+        (t.pending = 0 OR u.count_pending = 1) AS counted
+      FROM transactions t
+      JOIN accounts a ON a.id = t.account_id
+      JOIN users u ON u.id = a.user_id
+      LEFT JOIN categories c ON c.id = t.category_id AND c.user_id = a.user_id
+      LEFT JOIN merchants m ON m.id = t.merchant_id AND m.user_id = a.user_id
+      WHERE t.removed_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM transactions s WHERE s.split_parent_id = t.id AND s.removed_at IS NULL)
+        AND (t.split_parent_id IS NULL OR EXISTS (SELECT 1 FROM transactions p WHERE p.id = t.split_parent_id AND p.removed_at IS NULL));
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

@@ -6,7 +6,7 @@ export type Category = {
   system_key: string | null; disabled: number; exclude_from_budget: number;
 };
 
-/** The month's expense categories that belong in the budget, with posted spending. */
+/** The month's expense categories that belong in the budget, with its spending. */
 export function categories(db: DatabaseSync, userId: number, month: string) {
   const rows = db.prepare(`
     SELECT c.id, c.name, c.color, c.parent_id, c.system_key, c.disabled, c.exclude_from_budget, l.limit_cents,
@@ -18,7 +18,7 @@ export function categories(db: DatabaseSync, userId: number, month: string) {
     LEFT JOIN budget_limits l ON l.category_id = c.id AND l.user_id = c.user_id AND l.month = $month
     LEFT JOIN (
       SELECT category_id, SUM(-amount_cents) AS spent FROM ledger
-      WHERE user_id = $user AND type = 'expense' AND pending = 0 AND hidden = 0 AND date BETWEEN $start AND $end
+      WHERE user_id = $user AND type = 'expense' AND counted = 1 AND hidden = 0 AND date BETWEEN $start AND $end
       GROUP BY category_id
     ) s ON s.category_id = c.id
     WHERE c.user_id = $user AND c.type = 'expense'
@@ -44,12 +44,12 @@ export function budgetIncome(db: DatabaseSync, userId: number, month: string) {
 function spending(db: DatabaseSync, userId: number, month: string, filter: string) {
   return Number(db.prepare(`
     SELECT COALESCE(SUM(-amount_cents), 0) AS spent FROM ledger
-    WHERE user_id = ? AND type = 'expense' AND pending = 0 AND hidden = 0 AND date BETWEEN ? AND ? ${filter}
+    WHERE user_id = ? AND type = 'expense' AND counted = 1 AND hidden = 0 AND date BETWEEN ? AND ? ${filter}
   `).get(userId, month + "-01", month + "-31")?.spent ?? 0);
 }
 
-/** All posted spending of the month, whether or not its category is budgeted. */
-export const postedSpending = (db: DatabaseSync, userId: number, month: string) => spending(db, userId, month, "");
+/** All spending in the month, whether or not its category is budgeted. */
+export const monthSpending = (db: DatabaseSync, userId: number, month: string) => spending(db, userId, month, "");
 
 export const uncategorizedSpending = (db: DatabaseSync, userId: number, month: string) => spending(db, userId, month, "AND category_id IS NULL");
 

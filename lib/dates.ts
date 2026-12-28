@@ -52,3 +52,12 @@ export function monthRange(month: string) {
 export function monthsBetween(from: string, to: string) {
   return (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
 }
+
+export function addDays(date: string, count: number) {
+  return new Date(Date.parse(date + "T00:00:00Z") + count * 86_400_000).toISOString().slice(0, 10);
+}
+
+const calendar = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+
+/** A stored date as words, without a time zone moving it. */
+export const dateWords = (date: string) => calendar.format(new Date(date + "T00:00:00Z"));

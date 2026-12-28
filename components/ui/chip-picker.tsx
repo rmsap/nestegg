@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Chip } from "./chip";
+import { ChevronDown } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 export type PickerOption = { value: string; name: string; group?: string };
 
-export function ChipPicker({ label, color, accessibleLabel, optionsLabel, searchLabel, value, options, disabled, onSelect }: {
+export function ChipPicker({ label, icon, accessibleLabel, optionsLabel, searchLabel, value, options, disabled, onSelect }: {
   label: string;
-  color?: string;
+  icon?: ReactNode;
   accessibleLabel: string;
   optionsLabel: string;
   /** Adds a search field with this name above the options. */
@@ -55,12 +55,15 @@ export function ChipPicker({ label, color, accessibleLabel, optionsLabel, search
         close();
       }
     }}>
-    <Chip as="button" color={color} ref={trigger} aria-label={accessibleLabel}
+    <button type="button" ref={trigger} data-picker aria-label={accessibleLabel}
+      className="flex max-w-full cursor-pointer touch-manipulation items-center gap-2 rounded-md border border-transparent py-0.5 pe-1 text-left text-sm select-none hover:border-control pointer-coarse:min-h-11"
       aria-expanded={open} aria-controls={open ? optionsId : undefined}
       aria-disabled={disabled} onClick={() => { if (!disabled) { setQuery(""); setOpen(!open); } }}>
-      {label}
-    </Chip>
-    {open && <div id={optionsId}
+      {icon}
+      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <ChevronDown size={13} aria-hidden="true" className="shrink-0 text-muted" />
+    </button>
+    {open && <div id={optionsId} data-popover
       className="absolute start-0 top-[calc(100%+4px)] z-10 flex max-h-72 w-60 flex-col rounded-lg border border-line bg-surface shadow-popover compact:fixed compact:inset-x-3 compact:top-auto compact:bottom-3 compact:max-h-[60dvh] compact:w-auto">
       {searchLabel && <div className="border-b border-line p-1.5">
         <input type="search" ref={focusSearch} aria-label={searchLabel} placeholder="Search" value={query} className="w-full py-1!"
