@@ -337,3 +337,22 @@ test("a next date far from today is refused, and an old item is scheduled only a
   assert.ok(dates.length > 100 && dates.length < 130, String(dates.length));
   assert.equal(dates[0], "2022-01-04", "history already recorded is kept");
 });
+
+test("a loan bill is paid by the matching payment that left checking, and one payment settles one loan", (t) => {
+  const db = open(t);
+  const mortgage = Number(db.prepare("SELECT id FROM categories WHERE user_id = 1 AND system_key = 'mortgage'").get()?.id
+    ?? db.prepare("INSERT INTO categories (user_id, name, type, system_key) VALUES (1, 'Mortgage', 'expense', 'mortgage') RETURNING id").get().id);
+  db.exec(`INSERT INTO accounts (id, user_id, name, kind, class, due_day, minimum_payment_cents)
+    VALUES (10, 1, 'Home loan', 'loan', 'liability', 1, 185000), (11, 1, 'Cabin loan', 'loan', 'liability', 3, 185000)`);
+  const add = (date, cents, account = 1, kind = "expense", category = mortgage) => db.prepare(`INSERT INTO transactions
+    (date, merchant, account_id, amount_cents, kind, category_id) VALUES (?, 'x', ?, ?, ?, ?)`).run(date, account, cents, kind, category);
+  const states = () => bills(db, 1, "2026-11", TODAY).map((bill) => [bill.name, bill.status, bill.paid_cents]);
+  add("2026-10-02", -185000);
+  add("2026-11-04", -185001);
+  add("2026-11-04", -185000, 1, "expense", null);
+  assert.deepEqual(states(), [["Home loan", "passed", 0], ["Cabin loan", "passed", 0]], "last month's, another amount and an uncategorized one do not count");
+  add("2026-11-05", -185000);
+  assert.deepEqual(states(), [["Home loan", "paid", 185000], ["Cabin loan", "passed", 0]]);
+  add("2026-11-05", 185000, 11, "transfer", null);
+  assert.deepEqual(states().map(([name, , paid]) => [name, paid]), [["Home loan", 0], ["Cabin loan", 185000]], "a payment that arrived on one loan cannot pay the other");
+});

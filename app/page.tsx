@@ -1,22 +1,22 @@
-import { monthView } from "../lib/budget";
+import { LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity } from "../components/activity";
-import { Metric, MetricGrid } from "../components/metric";
-import { AreaChart } from "../components/charts/area-chart";
+import type { CSSProperties } from "react";
 import { PageHeading } from "../components/page-heading";
-import { ButtonLink } from "../components/ui/button";
-import { EmptyState } from "../components/ui/empty-state";
-import { Panel } from "../components/ui/panel";
-import { loadBudget, monthSpending } from "../server/budget/queries";
-import { addMonths, daysInMonth, today } from "../lib/dates";
-import { currentMonth, monthLabel, reportingMonth } from "../lib/reporting";
-import { cumulativeSpending } from "../lib/spending";
-import { accounts, inNetWorth, knownNetWorth } from "../server/accounts/queries";
-import { transactions } from "../server/transactions/queries";
-import { preferences } from "../server/users/preferences";
+import { Button, ButtonLink } from "../components/ui/button";
+import { attempt, column, widgetNames, type Side } from "../lib/dashboard";
+import { addMonths, today } from "../lib/dates";
+import { currentMonth, monthHref, monthLabel, reportingMonth } from "../lib/reporting";
+import { overview } from "../server/dashboard/data";
+import { loadLayout } from "../server/dashboard/layout";
 import { database } from "../server/db/connection";
+import { reviewOffer } from "../server/review/review";
 import { currentUser } from "../server/session";
+import { preferences } from "../server/users/preferences";
+import { Customize } from "./dashboard/customize";
+import { Strip } from "./dashboard/strip";
+import { render, type Options } from "./dashboard/widgets";
+import { dismissReview } from "./review/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -40,45 +40,53 @@ export default async function OverviewPage({ searchParams }: {
     redirect(query.size ? route + "?" + query.toString() : route);
   }
 
-  const month = reportingMonth(filters.month);
+  const now = today();
+  // A month far outside the records would only walk through empty years.
+  const asked = reportingMonth(filters.month);
+  const month = asked >= "2000-01" && asked <= addMonths(currentMonth(), 12) ? asked : currentMonth();
   const user = await currentUser();
   const db = database();
-  const { countPending } = preferences(db, user.id);
-  const budget = monthView(loadBudget(db, user.id), month);
-  const activity = transactions(db, user.id, month);
-  const recent = activity.slice(0, 5);
-  const previous = addMonths(month, -1);
-  const before = transactions(db, user.id, previous);
-  // The month in progress stops at today; a month still ahead has no days yet.
-  const elapsed = month < currentMonth() ? daysInMonth(month) : month === currentMonth() ? Number(today().slice(8)) : 0;
-  const current = cumulativeSpending(activity, elapsed);
-  const last = cumulativeSpending(before, daysInMonth(previous));
-  const days = Math.max(daysInMonth(month), daysInMonth(previous));
-  const dayValues = (values: number[]) => Array.from({ length: days }, (_, index) => values[index] ?? null);
-  const hasSpending = [...current, ...last].some((value) => value !== 0);
-  const accountList = accounts(db, user.id).filter(inNetWorth);
-  const hasBalances = accountList.some((account) => account.balance_cents !== null);
-  const allBalances = accountList.every((account) => account.balance_cents !== null);
+  const ctx = overview(db, user.id, month, now);
+  const layout = loadLayout(db, user.id);
+  const offer = reviewOffer(db, user.id, now);
+  const base: Record<string, string> = { month: month === currentMonth() ? "" : month, compare: filters.compare === "average" ? "average" : "" };
+  const href = (extra: Record<string, string>) => monthHref("/", { ...base, ...extra });
+  const options: Options = { compare: base.compare ? "average" : "last", href };
+
+  const widgets = (side: Side) => column(layout, side).filter((item) => !item.hidden).map((item, index) => {
+    const body = attempt(widgetNames[item.key], () => render[item.key](ctx, options));
+    // One column on a narrow screen interleaves the two, with what needs attention first.
+    const order = item.key === "attention" ? -1 : index * 2 + (side === "right" ? 1 : 0);
+    return <div key={item.key} data-widget={item.key} className="min-w-0 max-[999px]:order-(--order)" style={{ "--order": order } as CSSProperties}>
+      {body ? body.value : <section aria-label={widgetNames[item.key]} className="rounded-xl border border-line bg-surface p-4">
+        <h2 className="mb-1">{widgetNames[item.key]}</h2>
+        <p className="mb-2 text-sm text-danger" role="alert">This could not be loaded</p>
+        <ButtonLink size="sm" href={href({})}>Try again</ButtonLink>
+      </section>}
+    </div>;
+  });
+  const hidden = layout.every((item) => item.hidden);
+  const customize = <ButtonLink size="sm" scroll={false} href={href({ customize: "1" })}><LayoutGrid size={14} aria-hidden="true" />Customize</ButtonLink>;
 
   return <>
-    <PageHeading title="Overview" period={{ month, path: "/" }} />
-    {user.sessionId === null && <p className="mb-4 text-sm text-muted">Sign-in is off. <Link href="/settings/sign-in">Set a password</Link></p>}
-    <MetricGrid>
-      <Metric label="Left to spend" value={budget.expense.remaining} href={"/budget?month=" + month} />
-      <Metric label={countPending ? "Total spending" : "Posted spending"} value={monthSpending(db, user.id, month)} href={"/transactions?month=" + month} />
-      {hasBalances && <Metric label={allBalances ? "Net worth" : "Net worth from known balances"}
-        value={knownNetWorth(accountList)} href="/accounts" />}
-    </MetricGrid>
-    <Panel className="mb-4" heading="Spending" headingAside={<span className="text-sm text-muted">{countPending ? "Running total" : "Posted, running total"}</span>}>
-      {hasSpending
-        ? <AreaChart label={`Spending by day, ${monthLabel(month)} against ${monthLabel(previous)}`} zero
-          labels={Array.from({ length: days }, (_, index) => `Day ${index + 1}`)}
-          series={[{ name: monthLabel(month), values: dayValues(current) }, { name: monthLabel(previous), values: dayValues(last) }]} />
-        : <EmptyState title="No spending to compare yet" action={<ButtonLink href="/connections" size="sm">Go to Connections</ButtonLink>} />}
-    </Panel>
-    <Panel heading="Recent activity"
-      headingAside={<Link href={"/transactions?month=" + month}>All transactions</Link>}>
-      <Activity list={recent} />
-    </Panel>
+    <PageHeading title="Overview" period={{ month, path: "/", filters: { compare: base.compare } }} action={customize} />
+    {typeof filters.notice === "string" && <p className="mb-3 rounded-lg bg-accent px-2.5 py-1.5 text-sm" role="status">{filters.notice}</p>}
+    {user.sessionId === null && <p className="mb-3 text-sm text-muted">Sign-in is off. <Link href="/settings/sign-in">Set a password</Link></p>}
+    {offer && <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2">
+      <span className="font-medium">{monthLabel(offer)} is ready to review</span>
+      <div className="flex gap-2">
+        <ButtonLink size="sm" variant="primary" href={`/review?month=${offer}`}>Start review</ButtonLink>
+        <form action={dismissReview}>
+          <input type="hidden" name="month" value={offer} />
+          <Button type="submit" size="sm">Dismiss</Button>
+        </form>
+      </div>
+    </div>}
+    <Strip ctx={ctx} countPending={preferences(db, user.id).countPending} />
+    {hidden && <p className="rounded-xl border border-line bg-surface p-4 text-center">Every widget is hidden. <Link href={href({ customize: "1" })}>Customize</Link></p>}
+    <div className="flex flex-col gap-3 min-[1000px]:grid min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] min-[1000px]:items-start">
+      {(["left", "right"] as const).map((side) => <div key={side} className="grid gap-3 max-[999px]:contents">{widgets(side)}</div>)}
+    </div>
+    {filters.customize === "1" && <Customize initial={layout} closeHref={href({})} />}
   </>;
 }

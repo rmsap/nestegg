@@ -1037,6 +1037,20 @@ export const migrations = [
       ) STRICT;
     `,
   },
+  {
+    version: 25,
+    sql: `
+      CREATE TABLE dashboard_widgets (
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        widget TEXT NOT NULL CHECK (length(widget) BETWEEN 1 AND 40),
+        side TEXT NOT NULL CHECK (side IN ('left', 'right')),
+        position INTEGER NOT NULL CHECK (position BETWEEN 0 AND 100),
+        hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0,1)),
+        PRIMARY KEY (user_id, widget)
+      ) STRICT;
+      ALTER TABLE users ADD COLUMN review_done_month TEXT CHECK (length(review_done_month) = 7);
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

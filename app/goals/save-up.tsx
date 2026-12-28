@@ -6,21 +6,12 @@ import { Modal } from "../../components/ui/modal";
 import { Panel } from "../../components/ui/panel";
 import { money } from "../../lib/finance";
 import { readId } from "../../lib/forms";
-import { savingsPace } from "../../lib/savings-goals";
 import type { database } from "../../server/db/connection";
-import { backingAccounts, editableAccounts, fundingAccounts, savingsGoals, type SavingsGoal } from "../../server/goals/goals";
-import { goalEntries } from "../../server/goals/savings";
+import { backingAccounts, editableAccounts, fundingAccounts, savingsGoals } from "../../server/goals/goals";
+import { paceOf } from "../../server/goals/pace";
 import { createGoal } from "./actions";
 import { GoalFields } from "./goal-fields";
 import { accountOptions, AccountReservations, CashBufferDialog, CloseGoalDialog, EditGoalDialog, FundingNotice, GoalCard, GoalDialog, ReleaseFundsDialog } from "./goal-funding";
-
-export function paceOf(db: ReturnType<typeof database>, userId: number, goal: SavingsGoal, today: string) {
-  const first = goalEntries(db, userId, goal.id).at(-1);
-  return savingsPace({
-    target: goal.target_cents, saved: goal.saved_cents, targetDate: goal.target_date, monthly: goal.monthly_cents,
-    first: first ? { date: first.date, cents: first.amount_cents } : null,
-  }, today);
-}
 
 export function SaveUp({ db, userId, today, add, edit, goal, buffer, notice }: {
   db: ReturnType<typeof database>; userId: number; today: string;

@@ -53,6 +53,11 @@ import { forecastData } from "../forecast/data.ts";
 import { createScenario, deleteScenario, findScenario, renameScenario, saveScenario, scenarios } from "../forecast/scenarios.ts";
 import { emptyScenario } from "../../lib/forecast-scenario.ts";
 import { createUser, deleteUser, userAppearance } from "./users.ts";
+import * as figures from "../dashboard/data.ts";
+import { loadLayout, resetLayout, saveLayout } from "../dashboard/layout.ts";
+import { finishReview, review, reviewMonth, reviewOffer } from "../review/review.ts";
+import { search } from "../search/search.ts";
+import { defaultLayout } from "../../lib/dashboard.ts";
 import { removeManualHolding, saveManualHolding } from "../investments/manual.ts";
 import { contributions, holdings, movers, portfolio } from "../investments/queries.ts";
 import { bills } from "../recurring/bills.ts";
@@ -788,4 +793,38 @@ test("one user's forecast figures and scenarios are closed to another", (t) => {
   createScenario(db, a.user, "Bravo plan", emptyScenario());
   deleteUser(db, b.user);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM forecast_scenarios"), 1);
+});
+
+test("one user's overview, review, search and layout are closed to another", (t) => {
+  const { db, a, b } = world(t);
+  const today = "2026-11-15";
+  const merchant = resolveMerchant(db, b.user, { description: "Bravo Kites" });
+  db.prepare("UPDATE transactions SET merchant_id = ?, date = '2026-10-04' WHERE id = ?").run(merchant, b.transaction);
+  db.prepare("UPDATE accounts SET name = 'Bravo vault', balance_cents = 7000 WHERE id = ?").run(b.account);
+  createTag(db, b.user, "Bravo tag", "#112233");
+  createReport(db, b.user, "Bravo report", "tab=spending&chart=bars");
+
+  assert.deepEqual(search(db, a.user, "bravo"), []);
+  assert.ok(search(db, b.user, "bravo").length >= 4);
+
+  const ctx = figures.overview(db, a.user, "2026-10", today);
+  assert.equal(figures.spending(ctx, "last").total, 0);
+  assert.ok(figures.recent(ctx).every((row) => row.account_id === a.account));
+  assert.equal(figures.netWorth(ctx).value, 1000);
+  assert.ok(!JSON.stringify(review(db, a.user, "2026-10", today)).includes("Bravo"));
+  assert.equal(reviewMonth(db, a.user, "2026-10", today).oldest, "2026-10");
+  assert.equal(reviewOffer(db, a.user, "2026-11-02"), null);
+  assert.equal(reviewOffer(db, b.user, "2026-11-02"), "2026-10");
+  finishReview(db, a.user, "2026-10", today);
+  assert.equal(reviewOffer(db, b.user, "2026-11-02"), "2026-10");
+
+  const hidden = defaultLayout().map((item) => ({ ...item, hidden: true }));
+  saveLayout(db, b.user, hidden);
+  assert.deepEqual(loadLayout(db, a.user), defaultLayout());
+  saveLayout(db, a.user, defaultLayout());
+  resetLayout(db, a.user);
+  assert.ok(loadLayout(db, b.user).every((item) => item.hidden));
+
+  deleteUser(db, b.user);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM dashboard_widgets"), 0);
 });

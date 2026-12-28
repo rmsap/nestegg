@@ -18,7 +18,7 @@ import { goalEntries } from "../../../server/goals/savings";
 import { currentUser } from "../../../server/session";
 import { changeSaved, manageGoal, updateGoalState } from "../actions";
 import { accountLabel, CloseGoalDialog, EditGoalDialog, FundingNotice, GoalDialog, PaceLabel, ReleaseFundsDialog } from "../goal-funding";
-import { paceOf } from "../save-up";
+import { paceOf } from "../../../server/goals/pace";
 
 export const dynamic = "force-dynamic";
 
