@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { signOut } from "../app/sign-in/actions";
+import { Logo } from "./ui/logo";
 import { footerPages, isCurrentPage, mainPages, sidebarCookie, type Page, type PageHref } from "../lib/navigation";
 
 const icons: Record<PageHref, LucideIcon> = {
@@ -52,7 +53,7 @@ export function Navigation({ initialPinned, signedIn }: { initialPinned: boolean
     <div className="flex items-center justify-between gap-3">
       <Link href="/" aria-label="Nestegg home" onClick={() => setOpenedOn(null)}
         className="flex min-h-11 min-w-0 items-center gap-3 overflow-hidden px-[6px] text-[1.25rem] font-semibold tracking-[-.025em] text-ink">
-        <span aria-hidden="true" className="grid size-[31px] shrink-0 place-items-center rounded-[50%_50%_50%_8px] border border-primary-border bg-primary text-on-primary">≈</span>
+        <Logo />
         <span aria-hidden="true" className="whitespace-nowrap">nestegg</span>
       </Link>
       <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="main-navigation"

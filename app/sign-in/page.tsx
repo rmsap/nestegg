@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Button } from "../../components/ui/button";
 import { Field } from "../../components/ui/field";
+import { Logo } from "../../components/ui/logo";
 import { Panel } from "../../components/ui/panel";
 import { safeNext } from "../../lib/auth";
 import { viewer } from "../../server/session";
@@ -15,7 +16,7 @@ export default async function SignInPage({ searchParams }: {
   const next = safeNext(target);
   if (await viewer()) redirect(next);
   return <div className="grid w-full max-w-[360px] gap-4">
-    <p className="text-center text-[1.25rem] font-semibold tracking-[-.025em]">nestegg</p>
+    <p className="flex items-center justify-center gap-3 text-[1.25rem] font-semibold tracking-[-.025em]"><Logo />nestegg</p>
     <Panel className="p-6!">
       <h1 className="mb-4">Sign in</h1>
       <form action={signIn} className="grid gap-3">
