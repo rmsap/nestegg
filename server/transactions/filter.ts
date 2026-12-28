@@ -47,7 +47,9 @@ export function filterSql(userId: number, filter: TransactionFilter, today: stri
       UNION SELECT c.id FROM categories c JOIN tree ON c.parent_id = tree.id WHERE c.user_id = $user
     ) SELECT id FROM tree)`;
     const none = "l.category_id IS NULL";
-    bind("category", JSON.stringify(ids), exclude
+    bind("category", JSON.stringify(ids), filter.category.exact && !exclude
+      ? filter.uncategorized ? `(l.category_id IN ${list("category")} OR ${none})` : `l.category_id IN ${list("category")}`
+      : exclude
       ? `COALESCE(l.category_id, 0) NOT IN ${tree}${filter.uncategorized ? ` AND NOT ${none}` : ""}`
       : filter.uncategorized ? `(l.category_id IN ${tree} OR ${none})` : `l.category_id IN ${tree}`);
   } else if (filter.uncategorized) {
@@ -61,6 +63,9 @@ export function filterSql(userId: number, filter: TransactionFilter, today: stri
         : `${filter.tag.mode === "none" ? "NOT " : ""}EXISTS (SELECT 1 ${tagged})`);
   }
 
+  const anyTag = "SELECT 1 FROM transaction_tags tt WHERE tt.transaction_id = l.id";
+  if (filter.hasTag) bind("hasTag", filter.hasTag, `EXISTS (${anyTag} AND tt.tag_id = $hasTag)`);
+  if (filter.untagged) clauses.push(`NOT EXISTS (${anyTag})`);
   if (filter.min !== null) bind("min", filter.min, "ABS(l.amount_cents) >= $min");
   if (filter.max !== null) bind("max", filter.max, "ABS(l.amount_cents) <= $max");
   if (filter.direction) clauses.push(filter.direction === "in" ? "l.amount_cents > 0" : "l.amount_cents < 0");

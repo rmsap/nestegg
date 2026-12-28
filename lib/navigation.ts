@@ -4,6 +4,8 @@ export const mainPages = [
   { href: "/", label: "Overview" },
   { href: "/accounts", label: "Accounts" },
   { href: "/transactions", label: "Transactions" },
+  { href: "/cash-flow", label: "Cash flow" },
+  { href: "/reports", label: "Reports" },
   { href: "/budget", label: "Budget" },
   { href: "/goals", label: "Goals" },
 ] as const satisfies readonly Page[];

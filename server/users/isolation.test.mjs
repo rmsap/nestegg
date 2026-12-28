@@ -38,6 +38,8 @@ import { resolveMerchant } from "../merchants/resolve.ts";
 import { saveReview } from "../transactions/mutations.ts";
 import { previewRule, saveRule } from "../rules/apply.ts";
 import { deleteRule, orderRules, ruleList, setRuleEnabled } from "../rules/rules.ts";
+import { reportRows, tagRows } from "../reports/reports.ts";
+import { createReport, deleteReport, savedReports, updateReport } from "../reports/saved.ts";
 import { createUser, deleteUser, userAppearance } from "./users.ts";
 
 const key = randomBytes(32);
@@ -535,4 +537,24 @@ test("one user's rules, and every id inside them, are closed to another", (t) =>
   deleteUser(db, a.user);
   assert.equal(state(), before);
   assert.deepEqual(rows(db, "PRAGMA foreign_key_check"), []);
+});
+
+test("one user's report figures and saved reports are closed to another", (t) => {
+  const db = open(t);
+  const first = addUser(db), second = addUser(db);
+  db.prepare("INSERT INTO accounts (id, user_id, name, kind, class) VALUES (900, ?, 'Theirs', 'bank', 'asset')").run(first);
+  db.prepare("INSERT INTO transactions (id, date, merchant, account_id, amount_cents, kind) VALUES (900, '2026-11-02', 'Shop', 900, -500, 'expense')").run();
+  const everything = parseFilter("account=900");
+  assert.equal(reportRows(db, first, everything, "2026-11-15").length, 1);
+  assert.deepEqual(reportRows(db, second, everything, "2026-11-15"), []);
+  assert.deepEqual(tagRows(db, second, everything, "2026-11-15"), []);
+
+  const id = createReport(db, first, "Mine", "tab=spending");
+  assert.deepEqual(savedReports(db, second), []);
+  assert.equal(message(() => updateReport(db, second, id, "Taken", "tab=income")), message(() => updateReport(db, second, GONE, "Taken", "tab=income")));
+  assert.equal(message(() => deleteReport(db, second, id)), message(() => deleteReport(db, second, GONE)));
+  assert.deepEqual(savedReports(db, first).map((item) => [item.name, item.params]), [["Mine", "tab=spending&chart=bars&by=category"]]);
+  createReport(db, second, "Mine", "tab=income");
+  deleteUser(db, first);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM saved_reports"), 1);
 });
