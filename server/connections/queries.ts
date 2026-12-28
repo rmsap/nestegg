@@ -38,8 +38,8 @@ export type LinkedAccount = { name: string; kind: string; last_four: string | nu
 export function connectionAccounts(db: DatabaseSync, userId: number) {
   const grouped = new Map<number, LinkedAccount[]>();
   const rows = db.prepare(`
-    SELECT connection_id, name, kind, last_four, balance_cents FROM accounts
-    WHERE user_id = ? AND connection_id IS NOT NULL AND closed_at IS NULL ORDER BY name, id
+    SELECT connection_id, COALESCE(display_name, name) AS name, kind, last_four, balance_cents FROM accounts
+    WHERE user_id = ? AND connection_id IS NOT NULL AND closed_at IS NULL ORDER BY 2, id
   `).all(userId);
   for (const { connection_id, ...account } of rows) {
     const id = Number(connection_id);

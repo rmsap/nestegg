@@ -736,6 +736,82 @@ export const migrations = [
         + 16 * EXISTS (SELECT 1 FROM transactions p WHERE p.split_parent_id = transactions.id);
     `,
   },
+  {
+    version: 18,
+    // The kind list is a CHECK, so accounts is rebuilt, and the ledger view that reads it is recreated.
+    // display_name, subtype and credit_limit_cents are the user's own; sync writes name and the provider_ columns.
+    sql: `
+      DROP VIEW ledger;
+      CREATE TABLE accounts_v18 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('bank', 'credit_card', 'investment', 'loan', 'other', 'property', 'vehicle', 'valuable')),
+        class TEXT NOT NULL CHECK (class IN ('asset', 'liability')),
+        currency TEXT NOT NULL DEFAULT 'USD',
+        balance_cents INTEGER,
+        balance_as_of TEXT,
+        connection_id INTEGER REFERENCES connections(id) ON DELETE SET NULL,
+        external_id TEXT,
+        institution TEXT,
+        last_four TEXT,
+        closed_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        goal_buffer_cents INTEGER NOT NULL DEFAULT 0 CHECK (goal_buffer_cents >= 0),
+        subtype TEXT CHECK (length(subtype) BETWEEN 1 AND 30),
+        provider_subtype TEXT CHECK (length(provider_subtype) BETWEEN 1 AND 30),
+        display_name TEXT CHECK (length(trim(display_name)) BETWEEN 1 AND 80),
+        notes TEXT CHECK (length(notes) <= 1000),
+        position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+        hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0,1)),
+        exclude_from_net_worth INTEGER NOT NULL DEFAULT 0 CHECK (exclude_from_net_worth IN (0,1)),
+        exclude_transactions INTEGER NOT NULL DEFAULT 0 CHECK (exclude_transactions IN (0,1)),
+        credit_limit_cents INTEGER CHECK (credit_limit_cents >= 0),
+        provider_credit_limit_cents INTEGER CHECK (provider_credit_limit_cents >= 0),
+        apr_bps INTEGER CHECK (apr_bps BETWEEN 0 AND 100000),
+        minimum_payment_cents INTEGER CHECK (minimum_payment_cents >= 0),
+        planned_payment_cents INTEGER CHECK (planned_payment_cents >= 0),
+        due_day INTEGER CHECK (due_day BETWEEN 1 AND 31),
+        statement_balance_cents INTEGER,
+        statement_date TEXT CHECK (length(statement_date) = 10),
+        secured_by_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+        UNIQUE (connection_id, external_id)
+      ) STRICT;
+      INSERT INTO accounts_v18 (id, user_id, name, kind, class, currency, balance_cents, balance_as_of, connection_id, external_id,
+          institution, last_four, closed_at, created_at, goal_buffer_cents)
+        SELECT id, user_id, name, kind, class, currency, balance_cents, balance_as_of, connection_id, external_id,
+          institution, last_four, closed_at, created_at, goal_buffer_cents FROM accounts;
+      INSERT INTO sqlite_sequence (name, seq) SELECT 'accounts_v18', 0
+        WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'accounts_v18');
+      UPDATE sqlite_sequence SET seq = max(seq, COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'accounts'), 0))
+        WHERE name = 'accounts_v18';
+      DROP TABLE accounts;
+      ALTER TABLE accounts_v18 RENAME TO accounts;
+      CREATE INDEX account_user ON accounts(user_id);
+      CREATE INDEX account_secured_by ON accounts(secured_by_account_id) WHERE secured_by_account_id IS NOT NULL;
+
+      ALTER TABLE balance_snapshots ADD COLUMN source TEXT NOT NULL DEFAULT 'synced' CHECK (source IN ('synced', 'estimated', 'manual'));
+      UPDATE balance_snapshots SET source = 'manual'
+        WHERE account_id IN (SELECT id FROM accounts WHERE connection_id IS NULL);
+
+      CREATE VIEW ledger AS
+      SELECT t.id, a.user_id, COALESCE(t.user_date, t.date) AS date, t.date AS synced_date, t.authorized_date,
+        t.amount_cents, t.kind, COALESCE(c.type, t.kind) AS type,
+        t.account_id, COALESCE(a.display_name, a.name) AS account_name, a.kind AS account_kind, a.class AS account_class, a.currency,
+        c.id AS category_id, c.name AS category_name,
+        m.id AS merchant_id, COALESCE(m.name, t.merchant) AS merchant, t.original_description, t.category_source,
+        t.pending, max(t.hidden, a.exclude_transactions) AS hidden, t.reviewed, t.memo, t.split_parent_id, t.source,
+        (t.pending = 0 OR u.count_pending = 1) AS counted
+      FROM transactions t
+      JOIN accounts a ON a.id = t.account_id
+      JOIN users u ON u.id = a.user_id
+      LEFT JOIN categories c ON c.id = t.category_id AND c.user_id = a.user_id
+      LEFT JOIN merchants m ON m.id = t.merchant_id AND m.user_id = a.user_id
+      WHERE t.removed_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM transactions s WHERE s.split_parent_id = t.id AND s.removed_at IS NULL)
+        AND (t.split_parent_id IS NULL OR EXISTS (SELECT 1 FROM transactions p WHERE p.id = t.split_parent_id AND p.removed_at IS NULL));
+    `,
+  },
 ];
 
 export function initialize(db: DatabaseSync) {

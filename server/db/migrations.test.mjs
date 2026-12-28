@@ -183,3 +183,41 @@ test("upgrading a version 16 database marks what was already set by hand", (t) =
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM transaction_changes WHERE rule_name IS NULL").get().n, 3);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rules").get().n, 0);
 });
+
+test("upgrading a populated version 17 database rebuilds accounts without losing anything that points at them", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("PRAGMA foreign_keys = OFF");
+  for (const migration of migrations.slice(0, 17)) db.exec(migration.sql);
+  db.exec("PRAGMA user_version = 17; PRAGMA foreign_keys = ON");
+  const connection = connect(db);
+  db.exec(`
+    INSERT INTO accounts (id, user_id, name, kind, class, currency, balance_cents, balance_as_of, connection_id, external_id, institution,
+        last_four, closed_at, created_at, goal_buffer_cents) VALUES
+      (4, 1, 'Synced', 'bank', 'asset', 'USD', 1000, '2026-11-01T00:00:00Z', ${connection}, 'x', 'First', '1234', NULL, '2026-01-01T00:00:00Z', 50),
+      (9, 1, 'Cash tin', 'other', 'asset', 'USD', 20, NULL, NULL, NULL, NULL, NULL, '2026-02-02', '2026-01-02T00:00:00Z', 0),
+      (12, 1, 'Gone', 'bank', 'asset', 'USD', 0, NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-03T00:00:00Z', 0);
+    DELETE FROM accounts WHERE id = 12;
+    INSERT INTO balance_snapshots (account_id, date, balance_cents) VALUES (4, '2026-11-01', 1000), (9, '2026-11-01', 20);
+    INSERT INTO transactions (id, date, merchant, account_id, amount_cents, kind) VALUES (1, '2026-11-01', 'Market', 4, -900, 'expense');
+    INSERT INTO goals (id, user_id, name, target_cents, account_id) VALUES (1, 1, 'Trip', 100, 4);
+  `);
+  const columns = `id, user_id, name, kind, class, currency, balance_cents, balance_as_of, connection_id, external_id, institution,
+    last_four, closed_at, created_at, goal_buffer_cents`;
+  const rows = (sql) => db.prepare(sql).all().map((row) => ({ ...row }));
+  const before = rows(`SELECT ${columns} FROM accounts ORDER BY id`);
+  initialize(db);
+  assert.deepEqual(rows(`SELECT ${columns} FROM accounts ORDER BY id`), before);
+  assert.deepEqual(rows("SELECT account_id, source FROM balance_snapshots ORDER BY account_id"),
+    [{ account_id: 4, source: "synced" }, { account_id: 9, source: "manual" }]);
+  assert.deepEqual(rows("SELECT account_id, account_name, hidden FROM ledger"), [{ account_id: 4, account_name: "Synced", hidden: 0 }]);
+  assert.equal(rows("SELECT account_id FROM goals")[0].account_id, 4);
+  assert.deepEqual(rows("PRAGMA foreign_key_check"), []);
+  // Ids of deleted accounts are not handed out again.
+  assert.equal(db.prepare("INSERT INTO accounts (user_id, name, kind, class) VALUES (1, 'Home', 'property', 'asset') RETURNING id").get().id, 13);
+  assert.equal(rows("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('account_user', 'account_secured_by')").length, 2);
+  assert.throws(() => db.exec("INSERT INTO accounts (user_id, name, kind, class, connection_id, external_id) VALUES (1, 'Twin', 'bank', 'asset', "
+    + connection + ", 'x')"), /UNIQUE/);
+  db.exec("DELETE FROM connections");
+  assert.equal(rows("SELECT connection_id FROM accounts WHERE id = 4")[0].connection_id, null);
+});

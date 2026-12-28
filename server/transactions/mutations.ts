@@ -53,8 +53,8 @@ function applyDelta(db: DatabaseSync, userId: number, accountId: number, delta: 
   const account = db.prepare("UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ? AND user_id = ? RETURNING kind, balance_cents")
     .get(delta, accountId, userId);
   if (!account || account.balance_cents === null) return;
-  db.prepare(`INSERT INTO balance_snapshots (account_id, date, balance_cents) VALUES (?, ?, ?)
-    ON CONFLICT(account_id, date) DO UPDATE SET balance_cents = excluded.balance_cents`).run(accountId, today, account.balance_cents);
+  db.prepare(`INSERT INTO balance_snapshots (account_id, date, balance_cents, source) VALUES (?, ?, ?, 'manual')
+    ON CONFLICT(account_id, date) DO UPDATE SET balance_cents = excluded.balance_cents, source = 'manual'`).run(accountId, today, account.balance_cents);
   if (account.kind === "bank") allocateGoalFunds(db, userId, accountId);
 }
 

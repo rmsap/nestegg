@@ -30,6 +30,9 @@ export type ProviderAccount = {
   balanceCents: number | null;
   institution?: string;
   lastFour?: string;
+  // A key from the app's list for the kind; anything else is dropped.
+  subtype?: string;
+  creditLimitCents?: number | null;
   transactions: ProviderTransaction[];
 };
 

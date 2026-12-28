@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { validSubtype } from "../../lib/accounts.ts";
 import { recordEvent } from "../events.ts";
 import { ensureCategories } from "../categories/defaults.ts";
 import { classifyTransaction } from "../classification/classify.ts";
@@ -23,6 +24,7 @@ const STALE = 15 * 60_000;
 class SyncError extends Error {}
 
 const day = (date: Date) => date.toISOString().slice(0, 10);
+const limit = (cents: number | null | undefined) => typeof cents === "number" && Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
 
 function begin(db: DatabaseSync, connectionId: number, adapter: ProviderAdapter, jobRunId: number | null, now: Date) {
   db.exec("BEGIN IMMEDIATE");
@@ -71,11 +73,14 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
     const today = day(now);
     const currency = String(db.prepare("SELECT currency FROM users WHERE id = ?").get(userId)?.currency);
     const upsertAccount = db.prepare(`
-      INSERT INTO accounts (user_id, name, kind, class, currency, balance_cents, balance_as_of, connection_id, external_id, institution, last_four)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO accounts (user_id, name, kind, class, currency, balance_cents, balance_as_of, connection_id, external_id, institution, last_four,
+        provider_subtype, provider_credit_limit_cents)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(connection_id, external_id) DO UPDATE SET
         name = excluded.name, kind = excluded.kind, currency = excluded.currency,
         institution = excluded.institution, last_four = excluded.last_four,
+        provider_subtype = excluded.provider_subtype,
+        provider_credit_limit_cents = COALESCE(excluded.provider_credit_limit_cents, accounts.provider_credit_limit_cents),
         balance_cents = COALESCE(excluded.balance_cents, accounts.balance_cents),
         balance_as_of = COALESCE(excluded.balance_as_of, accounts.balance_as_of)
       RETURNING id
@@ -130,8 +135,9 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
     `);
     const remove = db.prepare("UPDATE transactions SET removed_at = ? WHERE id = ?");
     const snapshot = db.prepare(`
-      INSERT INTO balance_snapshots (account_id, date, balance_cents) VALUES (?, ?, ?)
-      ON CONFLICT(account_id, date) DO UPDATE SET balance_cents = excluded.balance_cents
+      INSERT INTO balance_snapshots (account_id, date, balance_cents, source) VALUES (?, ?, ?, 'synced')
+      ON CONFLICT(account_id, date) DO UPDATE SET balance_cents = excluded.balance_cents, source = excluded.source
+      WHERE balance_snapshots.source <> 'manual'
     `);
     let added = 0, updated = 0, removed = 0;
     for (const account of accounts) {
@@ -142,7 +148,8 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
       const accountId = Number(upsertAccount.get(userId, account.name, account.kind,
         account.kind === "credit_card" || account.kind === "loan" ? "liability" : "asset", account.currency,
         account.balanceCents, account.balanceCents === null ? null : at, connectionId, account.externalId,
-        account.institution ?? null, account.lastFour ?? null)?.id);
+        account.institution ?? null, account.lastFour ?? null, validSubtype(account.kind, account.subtype),
+        limit(account.creditLimitCents))?.id);
       if (account.balanceCents !== null) {
         snapshot.run(accountId, today, account.balanceCents);
         if (account.kind === "bank") allocateGoalFunds(db, userId, accountId);

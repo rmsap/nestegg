@@ -129,7 +129,7 @@ export type Detail = {
 export function transactionDetail(db: DatabaseSync, userId: number, id: number): Detail | null {
   const row = db.prepare(`
     SELECT t.id, COALESCE(t.user_date, t.date) AS date, t.date AS synced_date, COALESCE(m.name, t.merchant) AS merchant, m.id AS merchant_id,
-      COALESCE(t.original_description, t.merchant) AS original_description, t.amount_cents, t.kind, t.account_id, a.name AS account,
+      COALESCE(t.original_description, t.merchant) AS original_description, t.amount_cents, t.kind, t.account_id, COALESCE(a.display_name, a.name) AS account,
       t.category_id, t.memo, t.reviewed, t.hidden, t.pending, t.source, t.split_parent_id, g.name AS goal_name
     FROM transactions t JOIN accounts a ON a.id = t.account_id
     LEFT JOIN merchants m ON m.id = t.merchant_id AND m.user_id = a.user_id

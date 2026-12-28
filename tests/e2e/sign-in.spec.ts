@@ -70,7 +70,7 @@ test("claim, sign out, wrong password, sign in to the asked page and change the 
   const phone = await other.newPage();
   await phone.goto("/accounts");
   await signIn(phone, first);
-  await expect(phone.getByRole("heading", { name: "Bank Accounts" })).toBeVisible();
+  await expect(phone.getByRole("heading", { name: "Cash", exact: true })).toBeVisible();
 
   await page.goto("/settings/sign-in");
   await expect(page.getByRole("button", { name: /^Sign out .* on / })).toHaveCount(2);
@@ -84,7 +84,7 @@ test("claim, sign out, wrong password, sign in to the asked page and change the 
   await expect(phone).toHaveURL(/\/sign-in\?next=%2Faccounts$/);
 
   await signIn(phone, second);
-  await expect(phone.getByRole("heading", { name: "Bank Accounts" })).toBeVisible();
+  await expect(phone.getByRole("heading", { name: "Cash", exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Sign out other devices" }).click();
   await expect(page.getByRole("status")).toHaveText("Other devices are signed out");

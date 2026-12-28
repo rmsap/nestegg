@@ -53,7 +53,7 @@ export function goalChoices(db: DatabaseSync, userId: number) {
 
 export function fundingAccounts(db: DatabaseSync, userId: number, accountId?: number) {
   const rows = db.prepare(`
-    SELECT a.id, a.name, a.last_four, a.balance_cents, a.goal_buffer_cents,
+    SELECT a.id, COALESCE(a.display_name, a.name) AS name, a.last_four, a.balance_cents, a.goal_buffer_cents,
       a.kind = 'bank' AND a.class = 'asset' AND a.closed_at IS NULL AS eligible,
       COALESCE(SUM(g.saved_cents), 0) AS reserved
     FROM accounts a
@@ -61,7 +61,7 @@ export function fundingAccounts(db: DatabaseSync, userId: number, accountId?: nu
     WHERE a.user_id = ? ${accountId === undefined ? "" : "AND a.id = ?"}
     GROUP BY a.id
     HAVING eligible = 1 OR COUNT(g.id) > 0
-    ORDER BY a.name, a.id
+    ORDER BY 2, a.id
   `).all(...(accountId === undefined ? [userId] : [userId, accountId])) as FundingAccountRow[];
   return rows.map((row) => {
     const balance = row.eligible ? row.balance_cents : null;
