@@ -1,26 +1,29 @@
 import type { DatabaseSync } from "node:sqlite";
 import { recordEvent } from "../events.ts";
 import { AccountError, authenticate, setPassword, WrongPasswordError } from "../users/users.ts";
+import type { KnownDevice } from "./known-device.ts";
 import { createSession, hashToken, revokeOtherSessions, revokeSession } from "./sessions.ts";
 import {
-  accountRule, blocked, clearFailures, globalRule, globalScope, passwordChangeScope, recordFailure, usernameScope,
+  accountRule, blocked, clearFailures, deviceScope, globalRule, globalScope, passwordChangeScope, recordFailure, usernameScope,
 } from "./throttle.ts";
 
 // Nothing here awaits, so no other request can slip between the throttle check and its count.
-export function signIn(db: DatabaseSync, input: { username: unknown; password: unknown; device: string; previous?: string }, now = new Date()) {
+export function signIn(db: DatabaseSync, input: { username: unknown; password: unknown; device: string; previous?: string; known?: KnownDevice | null }, now = new Date()) {
   const username = typeof input.username === "string" ? input.username.trim() : "";
   const password = typeof input.password === "string" ? input.password : "";
   if (!username || !password || username.length > 64 || password.length > 200) return null;
-  const scope = usernameScope(username);
-  if (blocked(db, globalScope, now) || blocked(db, scope, now)) return null;
+  const owner = db.prepare("SELECT id FROM users WHERE username = ?").get(username);
+  // Guesses from elsewhere must not keep the owner out, so a browser that has signed in before is counted alone.
+  const known = input.known && owner && Number(owner.id) === input.known.userId ? input.known : null;
+  const scope = known ? deviceScope(known.userId, known.id) : usernameScope(username);
+  if ((!known && blocked(db, globalScope, now)) || blocked(db, scope, now)) return null;
   const user = authenticate(db, username, password);
   if (!user) {
     recordFailure(db, scope, accountRule, now);
-    recordFailure(db, globalScope, globalRule, now);
-    const known = db.prepare("SELECT id FROM users WHERE username = ?").get(username);
+    if (!known) recordFailure(db, globalScope, globalRule, now);
     recordEvent(db, {
       severity: "warning", type: "auth.sign_in_failed", actor: "system", message: "Failed sign-in",
-      userId: known ? Number(known.id) : undefined,
+      userId: owner ? Number(owner.id) : undefined,
     });
     return null;
   }
@@ -28,7 +31,7 @@ export function signIn(db: DatabaseSync, input: { username: unknown; password: u
   if (input.previous) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(input.previous));
   const session = createSession(db, user.id, input.device, now);
   recordEvent(db, { severity: "info", type: "auth.signed_in", actor: "owner", userId: user.id, message: "Signed in", detail: { device: input.device } });
-  return session;
+  return { ...session, userId: user.id };
 }
 
 /** Ends one of the user's own sessions; another user's is treated as missing. */

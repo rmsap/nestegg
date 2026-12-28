@@ -41,7 +41,7 @@ export async function setUpSignIn(form: FormData) {
     if (!(error instanceof AccountError)) throw error;
     settings(error.message);
   }
-  await setSessionCookie(createSession(db, user.id, await requestDevice()).token);
+  await setSessionCookie(createSession(db, user.id, await requestDevice()).token, user.id);
   revalidatePath("/", "layout");
   settings("Sign-in is on");
 }
@@ -58,7 +58,7 @@ export async function changeOwnPassword(form: FormData) {
     if (!(error instanceof AccountError)) throw error;
     settings(error.message);
   }
-  await setSessionCookie(token);
+  await setSessionCookie(token, user.id);
   revalidatePath("/", "layout");
   settings("Password changed. Other devices are signed out");
 }
