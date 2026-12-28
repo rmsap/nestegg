@@ -131,3 +131,32 @@ test("deleting a connection keeps its accounts and transactions", (t) => {
   assert.equal(db.prepare("SELECT connection_id FROM accounts WHERE id = 1").get().connection_id, null);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM transactions").get().count, 1);
 });
+
+test("upgrading a populated version 15 database keeps every row, adds default tags and counts pending rows", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("PRAGMA foreign_keys = OFF");
+  for (const migration of migrations.slice(0, 15)) db.exec(migration.sql);
+  db.exec("PRAGMA user_version = 15; PRAGMA foreign_keys = ON");
+  db.exec(`
+    INSERT INTO accounts (id, user_id, name, kind, class) VALUES (1, 1, 'Checking', 'bank', 'asset');
+    INSERT INTO transactions (id, date, merchant, account_id, amount_cents, kind, pending, reviewed, memo, hidden) VALUES
+      (10, '2026-11-01', 'Market', 1, -900, 'expense', 1, 1, 'Weekly shop', 0),
+      (11, '2026-11-02', 'Payroll', 1, 5000, 'income', 0, 0, NULL, 1);
+  `);
+  initialize(db);
+  const rows = (sql) => db.prepare(sql).all().map((row) => ({ ...row }));
+  assert.deepEqual(rows(`SELECT id, date, amount_cents, pending, reviewed, memo, hidden, user_date, merchant_locked, balance_delta_cents
+    FROM transactions ORDER BY id`), [
+    { id: 10, date: "2026-11-01", amount_cents: -900, pending: 1, reviewed: 1, memo: "Weekly shop", hidden: 0,
+      user_date: null, merchant_locked: 0, balance_delta_cents: null },
+    { id: 11, date: "2026-11-02", amount_cents: 5000, pending: 0, reviewed: 0, memo: null, hidden: 1,
+      user_date: null, merchant_locked: 0, balance_delta_cents: null },
+  ]);
+  assert.deepEqual(rows("SELECT review_mode, count_pending FROM users"), [{ review_mode: "uncertain", count_pending: 1 }]);
+  assert.deepEqual(rows("SELECT name FROM tags ORDER BY name").map((row) => row.name), ["Reimburse", "Tax"]);
+  assert.deepEqual(rows("SELECT id, date, synced_date, counted FROM ledger ORDER BY id"), [
+    { id: 10, date: "2026-11-01", synced_date: "2026-11-01", counted: 1 }, { id: 11, date: "2026-11-02", synced_date: "2026-11-02", counted: 1 },
+  ]);
+  assert.deepEqual(rows("PRAGMA foreign_key_check"), []);
+});

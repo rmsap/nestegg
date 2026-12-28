@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { backfillUser } from "../classification/backfill.ts";
+import { tracked } from "../transactions/changes.ts";
 import { normalizeName } from "./clean.ts";
 
 export type Merchant = { id: number; name: string; default_category_id: number | null; count: number; total_cents: number };
@@ -14,7 +15,7 @@ export function merchantList(db: DatabaseSync, userId: number, search = "") {
     SELECT m.id, m.name, m.default_category_id, COALESCE(s.count, 0) AS count, COALESCE(s.total, 0) AS total_cents
     FROM merchants m
     LEFT JOIN (
-      SELECT merchant_id, COUNT(*) AS count, SUM(amount_cents) AS total FROM ledger
+      SELECT merchant_id, COUNT(*) AS count, SUM(amount_cents) FILTER (WHERE counted = 1) AS total FROM ledger
       WHERE user_id = $user AND hidden = 0 GROUP BY merchant_id
     ) s ON s.merchant_id = m.id
     WHERE m.user_id = $user AND m.name LIKE $search ESCAPE '\\'
@@ -46,6 +47,10 @@ function inTransaction(db: DatabaseSync, work: () => void) {
   }
 }
 
+const rowsOf = (db: DatabaseSync, userId: number, id: number) =>
+  db.prepare("SELECT t.id FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.user_id = ? AND t.merchant_id = ? AND t.removed_at IS NULL")
+    .all(userId, id).map((row) => Number(row.id));
+
 const owned = (db: DatabaseSync, userId: number, id: number) =>
   db.prepare("SELECT name, default_category_id FROM merchants WHERE id = ? AND user_id = ?").get(id, userId);
 
@@ -62,21 +67,26 @@ export function editMerchant(db: DatabaseSync, userId: number, id: number,
       .get(categoryId, userId, found.default_category_id)) {
       throw new MerchantError("Choose one of your categories.");
     }
-    db.prepare("UPDATE merchants SET name = ?, default_category_id = ? WHERE id = ? AND user_id = ?").run(name, categoryId, id, userId);
+    const affected = rowsOf(db, userId, id);
+    tracked(db, userId, affected, "user", () =>
+      db.prepare("UPDATE merchants SET name = ?, default_category_id = ? WHERE id = ? AND user_id = ?").run(name, categoryId, id, userId));
     // A later statement line carrying the new name belongs here too.
     db.prepare("INSERT INTO merchant_aliases (user_id, match_key, merchant_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
       .run(userId, "name:" + normalizeName(name), id);
-    if (!applyToExisting) return;
-    const rows = "merchant_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)";
-    if (categoryId !== null) {
-      db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'merchant' WHERE ${rows} AND category_source IS NOT 'user'`)
-        .run(categoryId, id, userId);
-    } else {
-      db.prepare(`UPDATE transactions SET category_id = NULL, category_source = NULL WHERE ${rows} AND category_source = 'merchant'`).run(id, userId);
-      // Rows that lose the default go back to what the provider said.
-      backfillUser(db, userId);
-    }
+    if (applyToExisting) tracked(db, userId, affected, "rule", () => applyDefault(db, userId, id, categoryId));
   });
+}
+
+function applyDefault(db: DatabaseSync, userId: number, id: number, categoryId: number | null) {
+  const rows = "merchant_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)";
+  if (categoryId !== null) {
+    db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'merchant' WHERE ${rows} AND category_source IS NOT 'user'`)
+      .run(categoryId, id, userId);
+  } else {
+    db.prepare(`UPDATE transactions SET category_id = NULL, category_source = NULL WHERE ${rows} AND category_source = 'merchant'`).run(id, userId);
+    // Rows that lose the default go back to what the provider said.
+    backfillUser(db, userId);
+  }
 }
 
 export function mergeMerchants(db: DatabaseSync, userId: number, sourceId: number, targetId: number) {
@@ -87,8 +97,9 @@ export function mergeMerchants(db: DatabaseSync, userId: number, sourceId: numbe
     db.prepare("UPDATE merchant_aliases SET merchant_id = ? WHERE user_id = ? AND merchant_id = ?").run(targetId, userId, sourceId);
     db.prepare("INSERT INTO merchant_aliases (user_id, match_key, merchant_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
       .run(userId, "name:" + normalizeName(String(source.name)), targetId);
-    db.prepare("UPDATE transactions SET merchant_id = ? WHERE merchant_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)")
-      .run(targetId, sourceId, userId);
+    tracked(db, userId, rowsOf(db, userId, sourceId), "user", () =>
+      db.prepare("UPDATE transactions SET merchant_id = ? WHERE merchant_id = ? AND account_id IN (SELECT id FROM accounts WHERE user_id = ?)")
+        .run(targetId, sourceId, userId));
     db.prepare("DELETE FROM merchants WHERE id = ? AND user_id = ?").run(sourceId, userId);
   });
 }

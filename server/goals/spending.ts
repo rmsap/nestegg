@@ -5,6 +5,9 @@ export function spendFromGoal(db: DatabaseSync, userId: number, goalId: number, 
   inGoalTransaction(db, () => {
     const goal = findGoal(db, userId, goalId);
     if (goal.state === "closed" || goal.account_id === null) throw new GoalFundingError("Choose an open goal with a funding account.");
+    const split = db.prepare(`SELECT 1 FROM transactions s JOIN transactions t ON t.id = s.split_parent_id
+      JOIN accounts a ON a.id = t.account_id WHERE t.id = ? AND a.user_id = ? AND s.removed_at IS NULL`).get(transactionId, userId);
+    if (split) throw new GoalFundingError("A split transaction cannot be covered by a goal. Choose one of its parts.");
     const transaction = db.prepare(`
       SELECT t.account_id, t.amount_cents, a.kind AS account_kind,
         a.balance_cents IS NOT NULL AND COALESCE(a.balance_as_of, '') >= COALESCE(r.started_at, '') AS balance_current
@@ -33,4 +36,15 @@ export function spendFromGoal(db: DatabaseSync, userId: number, goalId: number, 
         state = CASE WHEN funding_mode = 'one-time' THEN 'spending' ELSE state END WHERE id = ?
     `).run(amount, goalId);
   });
+}
+
+/** Returns a purchase's money to its goal when the purchase goes away. Call inside the same write transaction. */
+export function releasePurchase(db: DatabaseSync, userId: number, transactionId: number) {
+  const purchase = db.prepare(`SELECT p.goal_id, p.amount_cents, g.state FROM goal_purchases p
+    JOIN goals g ON g.id = p.goal_id WHERE p.transaction_id = ? AND g.user_id = ?`).get(transactionId, userId);
+  if (!purchase) return;
+  db.prepare("DELETE FROM goal_purchases WHERE transaction_id = ?").run(transactionId);
+  if (purchase.state !== "closed") {
+    db.prepare("UPDATE goals SET saved_cents = saved_cents + ? WHERE id = ? AND user_id = ?").run(purchase.amount_cents, purchase.goal_id, userId);
+  }
 }

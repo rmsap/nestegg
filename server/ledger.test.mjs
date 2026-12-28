@@ -41,8 +41,9 @@ function ledger(t) {
   return { db, food, shopping };
 }
 
-test("monthly budget totals count posted expenses and refunds, excluding income, transfers, holds and removed rows", (t) => {
+test("monthly budget totals can leave holds out, as well as income, transfers and removed rows", (t) => {
   const { db, food } = ledger(t);
+  db.exec("UPDATE users SET count_pending = 0");
   const list = categories(db, 1, month);
   assert.deepEqual(list[0], { id: food, name: "Food", color: "#123456", parent_id: null, limit_cents: 5000, spent: 1700, activity: 5,
     system_key: null, disabled: 0, exclude_from_budget: 0 });
@@ -50,6 +51,12 @@ test("monthly budget totals count posted expenses and refunds, excluding income,
   assert.equal(budgetIncome(db, 1, "2026-10"), 0);
   assert.equal(uncategorizedSpending(db, 1, month), 400);
   assert.deepEqual(budgetTotals(list, uncategorizedSpending(db, 1, month)), { spent: 2100, planned: 8000 });
+});
+
+test("holds count in budget totals unless the user turns that off", (t) => {
+  const { db } = ledger(t);
+  assert.equal(categories(db, 1, month)[0].spent, 2600);
+  assert.equal(uncategorizedSpending(db, 1, month), 900);
 });
 
 test("category edits persist the color across months while keeping limits period-specific", (t) => {

@@ -5,6 +5,8 @@ const pages = [
   { href: "/settings/sign-in", label: "Sign-in" },
   { href: "/settings/categories", label: "Categories" },
   { href: "/settings/merchants", label: "Merchants" },
+  { href: "/settings/tags", label: "Tags" },
+  { href: "/settings/transactions", label: "Transactions" },
 ];
 
 export function SettingsHeading({ current, notice }: { current: string; notice?: string | string[] }) {

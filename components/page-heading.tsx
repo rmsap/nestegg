@@ -5,7 +5,7 @@ import { Tabs, type Tab } from "./ui/tabs";
 export function PageHeading({ title, tabs, period, action }: {
   title: string;
   tabs?: Tab[];
-  period?: { month: string; path: string; filters?: Record<string, string> };
+  period?: { month: string; path: string; filters?: Record<string, string> | URLSearchParams };
   action?: ReactNode;
 }) {
   return <header className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">

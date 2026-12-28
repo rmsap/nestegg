@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { budgetTotals, categories, postedSpending, uncategorizedSpending } from "../budget/queries.ts";
+import { budgetTotals, categories, monthSpending, uncategorizedSpending } from "../budget/queries.ts";
 import { removeCategory } from "../budget/mutations.ts";
 import { categoryList, createCategory, editCategory, moveCategory } from "../categories/categories.ts";
 import { addDefaultCategories, defaultCategories, missingDefaults } from "../categories/defaults.ts";
@@ -90,12 +90,12 @@ test("sync classifies, names the merchant and leaves a refund in its expense cat
   const { db, sync, state } = engine(t);
   await sync(entry("1"), entry("2", { amountCents: 700, description: "Corner Pantry" }));
   assert.deepEqual(state(), [
-    { merchant: "Corner Pantry", category: "Groceries", source: "provider", type: "expense", reviewed: 0 },
-    { merchant: "Corner Pantry", category: "Groceries", source: "provider", type: "expense", reviewed: 0 },
+    { merchant: "Corner Pantry", category: "Groceries", source: "provider", type: "expense", reviewed: 1 },
+    { merchant: "Corner Pantry", category: "Groceries", source: "provider", type: "expense", reviewed: 1 },
   ]);
   assert.equal(merchantList(db, 1).length, 1);
   assert.equal(db.prepare("SELECT original_description FROM transactions WHERE external_id = '1'").get().original_description, "SQ *CORNER PANTRY #12");
-  assert.equal(postedSpending(db, 1, MONTH), 1800);
+  assert.equal(monthSpending(db, 1, MONTH), 1800);
 });
 
 test("a provider change moves provider rows but never a user's choice, through pending to posted", async (t) => {
@@ -221,6 +221,7 @@ test("the budget, overview and transaction list agree with totals worked out fro
     entry("9", { categoryKey: "fuel", amountCents: -600 }),
   );
   db.exec("UPDATE transactions SET hidden = 1 WHERE external_id = '8'");
+  db.exec("UPDATE users SET count_pending = 0");
   const fuel = categoryList(db, 1).find((item) => item.system_key === "fuel");
   editCategory(db, 1, fuel.id, { name: fuel.name, icon: fuel.icon, color: fuel.color, parentId: fuel.parent_id, disabled: false, excludeFromBudget: true });
 
@@ -230,7 +231,7 @@ test("the budget, overview and transaction list agree with totals worked out fro
   const all = sum(() => true), budgeted = sum((row) => !row.excluded), loose = sum((row) => !row.system_key);
   assert.deepEqual([all, budgeted, loose], [4700, 4100, 1100]);
 
-  assert.equal(postedSpending(db, 1, MONTH), all);
+  assert.equal(monthSpending(db, 1, MONTH), all);
   assert.equal(uncategorizedSpending(db, 1, MONTH), loose);
   assert.equal(budgetTotals(categories(db, 1, MONTH), loose).spent, budgeted);
   const listed = transactions(db, 1, MONTH).filter((row) => row.kind === "expense" && !row.pending && !row.hidden);

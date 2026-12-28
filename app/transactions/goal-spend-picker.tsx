@@ -8,14 +8,14 @@ import type { Transaction } from "../../server/transactions/queries";
 import { saveGoalSpending } from "./actions";
 
 export function GoalSpendPicker({ transaction, choices, onSaved }: {
-  transaction: Transaction;
+  transaction: Pick<Transaction, "id" | "amount_cents" | "goal_name">;
   choices: GoalChoice[];
-  onSaved: () => void;
+  onSaved?: () => void;
 }) {
   const [error, submit, saving] = useActionState(async (_previous: string | null, form: FormData) => {
     try {
       const message = await saveGoalSpending(form);
-      if (!message) onSaved();
+      if (!message) onSaved?.();
       return message;
     } catch {
       return "Could not save the goal. Try again.";

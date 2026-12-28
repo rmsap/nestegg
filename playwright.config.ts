@@ -1,7 +1,9 @@
 import { defineConfig } from "@playwright/test";
 import { join } from "node:path";
 
-const baseURL = "http://127.0.0.1:3100";
+// A second run beside this one takes another pair of ports.
+const port = Number(process.env.NESTEGG_TEST_PORT) || 3100;
+const baseURL = `http://127.0.0.1:${port}`;
 const dataDirectory = process.env.NESTEGG_TEST_DATA_DIR;
 if (!dataDirectory) throw new Error("Run npm run test:e2e to create an isolated test database.");
 
@@ -18,5 +20,5 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   use: { baseURL, browserName: "chromium", trace: "retain-on-failure" },
   // The second server is for the sign-in specs, which lock the instance they run against.
-  webServer: [server(3100, dataDirectory), server(3101, join(dataDirectory, "signin"))],
+  webServer: [server(port, dataDirectory), server(port + 1, join(dataDirectory, "signin"))],
 });
