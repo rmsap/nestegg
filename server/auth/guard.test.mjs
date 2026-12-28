@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 // Everything else under app/ must go through currentUser.
-const open = new Set(["app/sign-in/page.tsx", "app/sign-in/actions.ts#signIn"]);
+const open = new Set(["app/sign-in/page.tsx", "app/sign-in/actions.ts#signIn", "app/sign-in/actions.ts#createSignIn"]);
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 const parse = (name, text) => ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

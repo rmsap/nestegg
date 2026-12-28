@@ -1,0 +1,23 @@
+# Everything is left out unless named here.
+*
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!postcss.config.mjs
+!proxy.ts
+!instrumentation.ts
+!app
+!components
+!lib
+!server
+!scripts/sync.mjs
+!scripts/reset-password.mjs
+
+**/*.test.mjs
+**/*.fixture.mjs
+server/imports/adapter-contract.mjs
+**/.env*
+**/*.sqlite*
+**/*.key
+**/.DS_Store

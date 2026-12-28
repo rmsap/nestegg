@@ -1,0 +1,26 @@
+name: nestegg
+
+services:
+  nestegg:
+    # To stay on one version, replace latest with its number, such as 0.1.0.
+    image: ghcr.io/rmsap/nestegg:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      # Your time zone. It decides which day a transaction lands on.
+      TZ: America/New_York
+
+volumes:
+  data:

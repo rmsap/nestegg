@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { recordEvent } from "../events.ts";
-import { AccountError, authenticate, setPassword, verifyPassword, WrongPasswordError } from "../users/users.ts";
+import { AccountError, authenticate, claimUser, isProtected, setPassword, verifyPassword, WrongPasswordError } from "../users/users.ts";
 import type { KnownDevice } from "./known-device.ts";
 import { createSession, hashToken, revokeOtherSessions, revokeSession } from "./sessions.ts";
 import {
@@ -33,6 +33,31 @@ export function signIn(db: DatabaseSync, input: { username: unknown; password: u
   const session = createSession(db, user.id, input.device, now);
   recordEvent(db, { severity: "info", type: "auth.signed_in", actor: "owner", userId: user.id, message: "Signed in", detail: { device: input.device } });
   return { ...session, userId: user.id };
+}
+
+export type ClaimProblem = "mismatch" | "username" | "password";
+
+/**
+ * Gives the first user a sign-in from the signed-out page. Returns "closed" unless a password is required and nobody has one;
+ * claimUser checks that again inside its transaction, so of two claims one wins.
+ */
+export function claimFirstUser(db: DatabaseSync, input: { username: unknown; password: unknown; confirm: unknown; device: string },
+  required: boolean, now = new Date()) {
+  if (!required || isProtected(db)) return "closed" as const;
+  const username = typeof input.username === "string" ? input.username : "";
+  const password = typeof input.password === "string" ? input.password : "";
+  if (password !== input.confirm) return "mismatch" as const;
+  const user = db.prepare("SELECT id FROM users ORDER BY id LIMIT 1").get();
+  if (!user) throw new Error("No user exists");
+  const userId = Number(user.id);
+  try {
+    claimUser(db, userId, { username, password });
+  } catch (error) {
+    if (!(error instanceof AccountError)) throw error;
+    if (isProtected(db)) return "closed" as const;
+    return error.message.startsWith("Username") ? "username" as const : "password" as const;
+  }
+  return { ...createSession(db, userId, input.device, now), userId };
 }
 
 /** Ends one of the user's own sessions; another user's is treated as missing. */

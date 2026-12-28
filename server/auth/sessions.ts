@@ -39,9 +39,13 @@ export function findSession(db: DatabaseSync, token: string | undefined, now = n
   return { id: Number(row.id), userId: Number(row.user_id) };
 }
 
-/** Who a request acts as: the first user while nobody has a password, else the session's user or nobody. */
-export function resolveViewer(db: DatabaseSync, token: string | undefined, now = new Date()): Viewer | null {
+/** Set by the container image: an instance on a network shows nothing until it has a password. */
+export const passwordRequired = () => process.env.NESTEGG_REQUIRE_PASSWORD === "1";
+
+/** Who a request acts as: the session's user or nobody, or the first user while nobody has a password and none is required. */
+export function resolveViewer(db: DatabaseSync, token: string | undefined, now = new Date(), required = passwordRequired()): Viewer | null {
   if (!isProtected(db)) {
+    if (required) return null;
     const row = db.prepare("SELECT id FROM users ORDER BY id LIMIT 1").get();
     if (!row) throw new Error("No user exists");
     return { id: Number(row.id), sessionId: null };

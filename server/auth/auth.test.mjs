@@ -8,7 +8,7 @@ import {
   absoluteLimit, createSession, findSession, hashToken, idleLimit, resolveViewer, revokeSession, sessionList,
 } from "./sessions.ts";
 import { deviceLifetime, issueDevice, readDevice } from "./known-device.ts";
-import { changePassword, signIn, signOutOthers, signOutSession } from "./sign-in.ts";
+import { changePassword, claimFirstUser, signIn, signOutOthers, signOutSession } from "./sign-in.ts";
 import { blocked, globalScope, usernameScope } from "./throttle.ts";
 
 const PASSWORD = "correct horse battery";
@@ -313,4 +313,52 @@ test("the sign-in tables are added to a populated database without touching it",
   assert.deepEqual(rows(db, "SELECT id, username, session_version FROM users"), [{ id: 1, username: "kept", session_version: 3 }]);
   assert.equal(db.prepare("PRAGMA user_version").get().user_version, migrations.length);
   assert.ok(createSession(db, 1, "a", T0).token);
+});
+
+test("when a password is required an unclaimed instance has no viewer, and only the first claim wins", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  initialize(db);
+  const input = { username: "owner", password: "correct horse battery", confirm: "correct horse battery", device: "a" };
+
+  assert.equal(resolveViewer(db, undefined, new Date(), true), null);
+  assert.deepEqual(resolveViewer(db, undefined, new Date(), false), { id: 1, sessionId: null });
+  assert.equal(claimFirstUser(db, input, false), "closed");
+  assert.equal(claimFirstUser(db, { ...input, confirm: "something else" }, true), "mismatch");
+  assert.equal(claimFirstUser(db, { ...input, username: "a b" }, true), "username");
+  assert.equal(claimFirstUser(db, { ...input, password: "short", confirm: "short" }, true), "password");
+  assert.equal(claimFirstUser(db, { ...input, username: null, password: null, confirm: null }, true), "mismatch");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n, 0);
+
+  const claimed = claimFirstUser(db, input, true);
+  assert.equal(claimed.userId, 1);
+  assert.equal(resolveViewer(db, claimed.token, new Date(), true).id, 1);
+  assert.equal(resolveViewer(db, undefined, new Date(), true), null);
+  assert.equal(claimFirstUser(db, { ...input, username: "intruder" }, true), "closed");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 1);
+  assert.equal(db.prepare("SELECT username FROM users").get().username, "owner");
+});
+
+test("a claim that loses to another between the check and the write changes nothing", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  initialize(db);
+  let first = true;
+  // The other claim lands just after this one has seen the instance as unclaimed.
+  const racing = new Proxy(db, {
+    get(target, name) {
+      if (name === "exec") return (sql) => {
+        if (first && sql === "BEGIN IMMEDIATE") {
+          first = false;
+          claimUser(target, 1, { username: "winner", password: "correct horse battery" });
+        }
+        return target.exec(sql);
+      };
+      return target[name].bind(target);
+    },
+  });
+  const result = claimFirstUser(racing, { username: "loser", password: "another long password", confirm: "another long password", device: "b" }, true);
+  assert.equal(result, "closed");
+  assert.equal(db.prepare("SELECT username FROM users").get().username, "winner");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n, 0);
 });
