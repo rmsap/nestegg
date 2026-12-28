@@ -5,8 +5,9 @@ import { classifyTransaction } from "../classification/classify.ts";
 import { allocateGoalFunds } from "../goals/goals.ts";
 import { cleanMerchant } from "../merchants/clean.ts";
 import { resolveMerchant } from "../merchants/resolve.ts";
+import { activeRules, applyRules } from "../rules/apply.ts";
 import { decrypt } from "../secrets.ts";
-import { tracked } from "../transactions/changes.ts";
+import { tracked, type RuleNames } from "../transactions/changes.ts";
 import { followParent, reconcileSplit } from "../transactions/splits.ts";
 import { preferences } from "../users/preferences.ts";
 import { providerSettings } from "./provider-settings.ts";
@@ -89,17 +90,24 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
     const update = db.prepare(`UPDATE transactions SET external_id = ?, date = ?, merchant = ?, original_description = ?, amount_cents = ?, kind = ?, pending = ?,
       counterparty = ?, provider_category = ?, provider_confidence = ?, provider_merchant_id = ?, authorized_date = ?, removed_at = NULL WHERE id = ?`);
     const setMerchant = db.prepare("UPDATE transactions SET merchant_id = ? WHERE id = ?");
+    const rules = activeRules(db, userId);
+    // What a rule can match on. When one of these changes the rules look at the row again.
+    const inputsChanged = (entry: ProviderTransaction, previous: Record<string, unknown>) =>
+      previous.original_description !== entry.description || previous.counterparty !== (entry.counterparty ?? null) ||
+      previous.provider_merchant_id !== (entry.merchantId ?? null) || previous.amount_cents !== entry.amountCents ||
+      previous.provider_category !== (entry.category ?? null);
     const write = (id: number, entry: ProviderTransaction, previous?: Record<string, unknown>) => {
       const counterparty = entry.counterparty ?? null, merchantId = entry.merchantId ?? null;
-      // A row keeps its merchant until the provider names a different one, and for good once the user has chosen it.
-      if (!previous || previous.merchant_id === null || (!previous.merchant_locked && (previous.original_description !== entry.description ||
-        previous.counterparty !== counterparty || previous.provider_merchant_id !== merchantId))) {
+      const again = previous !== undefined && inputsChanged(entry, previous);
+      // A row keeps its merchant until what it is matched on changes, and for good once the user has chosen it.
+      if (!previous || previous.merchant_id === null || (!previous.merchant_locked && again)) {
         setMerchant.run(resolveMerchant(db, userId, { description: entry.description, counterparty, providerMerchantId: merchantId }), id);
       }
-      classifyTransaction(db, userId, id, { ...entry, lowConfidence: entry.lowConfidence && reviewMode !== "none" });
+      classifyTransaction(db, userId, id, { ...entry, lowConfidence: entry.lowConfidence && reviewMode !== "none", reclassify: again });
     };
     const save = (id: number, entry: ProviderTransaction, previous: Record<string, unknown>) => {
       const parts = db.prepare("SELECT id FROM transactions WHERE split_parent_id = ?").all(id).map((part) => Number(part.id));
+      const names: RuleNames = new Map();
       tracked(db, userId, [id, ...parts], "sync", () => {
         update.run(entry.externalId, entry.date, cleanMerchant(entry.description), entry.description, entry.amountCents, entry.kind, Number(entry.pending),
           entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null, entry.authorizedDate ?? null, id);
@@ -108,11 +116,13 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
           followParent(db, id, previous.merchant_id as number | null);
           reconcileSplit(db, userId, id);
         }
-      }, now);
+        if (inputsChanged(entry, previous)) applyRules(db, userId, rules, id, { names, now })?.split?.();
+      }, now, names);
     };
     const { reviewMode } = preferences(db, userId);
     // Which new rows ask to be looked at is the user's choice.
-    const flag = db.prepare("UPDATE transactions SET reviewed = CASE WHEN ? = 'all' OR (? = 'uncertain' AND (category_id IS NULL OR ?)) THEN 0 ELSE 1 END WHERE id = ?");
+    const flag = db.prepare(`UPDATE transactions SET reviewed = CASE WHEN ? = 'all'
+      OR (? = 'uncertain' AND (category_id IS NULL OR (? AND category_source IS NOT 'rule'))) THEN 0 ELSE 1 END WHERE id = ?`);
     ensureCategories(db, userId);
     const vanished = db.prepare(`
       SELECT id, external_id FROM transactions
@@ -164,7 +174,11 @@ function apply(db: DatabaseSync, userId: number, connectionId: number, syncRunId
             entry.externalId, syncRunId, entry.counterparty ?? null, entry.category ?? null, entry.confidence ?? null, entry.merchantId ?? null,
             entry.authorizedDate ?? null)?.id);
           write(id, entry);
-          flag.run(reviewMode, reviewMode, Number(Boolean(entry.lowConfidence)), id);
+          const names: RuleNames = new Map();
+          const ruled = tracked(db, userId, [id], "rule", () => applyRules(db, userId, rules, id, { names, now }), now, names);
+          if (!ruled?.reviewSet) flag.run(reviewMode, reviewMode, Number(Boolean(entry.lowConfidence)), id);
+          // Parts take the row's review state, so they are made once it is settled.
+          ruled?.split?.();
           added++;
         } else if (existing.pending === 1 || pending === 0) {
           const changed = existing.date !== entry.date || existing.original_description !== entry.description ||

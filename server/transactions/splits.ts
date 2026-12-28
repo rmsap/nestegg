@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { maxParts, minParts } from "../../lib/splits.ts";
 import { releasePurchase } from "../goals/spending.ts";
 import { tracked } from "./changes.ts";
-import { checkCategory, checkMemo, ownedRow, partIds, TransactionError, writeTransaction } from "./store.ts";
+import { byHand, checkCategory, checkMemo, markByHand, ownedRow, partIds, TransactionError, writeTransaction } from "./store.ts";
 
 export type SplitInput = { id?: number; amountCents: number; categoryId: number | null; memo: string | null };
 
@@ -25,6 +25,21 @@ function removeParts(db: DatabaseSync, userId: number, ids: number[]) {
   }
 }
 
+/** One new part carrying its parent's details and tags. Call inside a transaction. */
+export function makePart(db: DatabaseSync, parentId: number, part: Omit<SplitInput, "id">,
+  { source, reviewed }: { source: "user" | "rule"; reviewed: boolean }) {
+  const made = Number(db.prepare(`
+    INSERT INTO transactions (date, user_date, merchant, original_description, merchant_id, merchant_locked, account_id, amount_cents, kind,
+      category_id, category_source, memo, pending, reviewed, hidden, split_parent_id, source, first_seen_sync_run_id)
+    SELECT date, user_date, merchant, original_description, merchant_id, merchant_locked, account_id, $amount, kind,
+      $category, CASE WHEN $category IS NULL THEN NULL ELSE $source END, $memo, pending, $reviewed, hidden, id, 'manual', first_seen_sync_run_id
+    FROM transactions WHERE id = $parent RETURNING id
+  `).get({ amount: part.amountCents, category: part.categoryId, source, memo: part.memo, reviewed: Number(reviewed), parent: parentId })?.id);
+  db.prepare("INSERT INTO transaction_tags (transaction_id, tag_id) SELECT ?, tag_id FROM transaction_tags WHERE transaction_id = ?")
+    .run(made, parentId);
+  return made;
+}
+
 export function saveSplit(db: DatabaseSync, userId: number, parentId: number, parts: SplitInput[]) {
   writeTransaction(db, () => {
     const parent = ownedRow(db, userId, parentId);
@@ -45,13 +60,6 @@ export function saveSplit(db: DatabaseSync, userId: number, parentId: number, pa
     if (new Set(kept).size !== kept.length || !kept.every((id) => existing.includes(id))) throw new TransactionError("This split changed. Open it again.");
 
     removeParts(db, userId, existing.filter((id) => !kept.includes(id)));
-    const insert = db.prepare(`
-      INSERT INTO transactions (date, user_date, merchant, original_description, merchant_id, merchant_locked, account_id, amount_cents, kind,
-        category_id, category_source, memo, pending, reviewed, hidden, split_parent_id, source, first_seen_sync_run_id)
-      SELECT date, user_date, merchant, original_description, merchant_id, merchant_locked, account_id, $amount, kind,
-        $category, CASE WHEN $category IS NULL THEN NULL ELSE 'user' END, $memo, pending, 1, hidden, id, 'manual', first_seen_sync_run_id
-      FROM transactions WHERE id = $parent RETURNING id
-    `);
     for (const part of parts) {
       const current = part.id ? ownedRow(db, userId, part.id) : undefined;
       checkCategory(db, userId, part.categoryId, current?.category_id ?? parent.category_id);
@@ -64,12 +72,11 @@ export function saveSplit(db: DatabaseSync, userId: number, parentId: number, pa
           category_source = CASE WHEN category_id IS $category THEN category_source ELSE 'user' END, category_id = $category WHERE id = $id`)
           .run({ amount: part.amountCents, category: part.categoryId, memo: part.memo, id: current.id }));
       } else {
-        const made = Number(insert.get({ amount: part.amountCents, category: part.categoryId, memo: part.memo, parent: parentId })?.id);
-        db.prepare("INSERT INTO transaction_tags (transaction_id, tag_id) SELECT ?, tag_id FROM transaction_tags WHERE transaction_id = ?")
-          .run(made, parentId);
+        makePart(db, parentId, part, { source: "user", reviewed: true });
       }
     }
     db.prepare("UPDATE transactions SET reviewed = 1 WHERE id = ?").run(parentId);
+    markByHand(db, [parentId], byHand.split | byHand.reviewed);
   });
 }
 
@@ -77,6 +84,7 @@ export function unsplit(db: DatabaseSync, userId: number, parentId: number) {
   writeTransaction(db, () => {
     ownedRow(db, userId, parentId);
     removeParts(db, userId, partIds(db, parentId));
+    markByHand(db, [parentId], byHand.split);
   });
 }
 

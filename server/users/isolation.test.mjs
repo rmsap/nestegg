@@ -34,6 +34,8 @@ import { classifyTransaction } from "../classification/classify.ts";
 import { findMerchant, editMerchant, merchantList, merchantUsage, mergeMerchants } from "../merchants/merchants.ts";
 import { resolveMerchant } from "../merchants/resolve.ts";
 import { saveReview } from "../transactions/mutations.ts";
+import { previewRule, saveRule } from "../rules/apply.ts";
+import { deleteRule, orderRules, ruleList, setRuleEnabled } from "../rules/rules.ts";
 import { createUser, deleteUser, userAppearance } from "./users.ts";
 
 const key = randomBytes(32);
@@ -448,6 +450,50 @@ test("one user's ledger, tags, history and settings are closed to another", (t) 
   assert.equal(state(), before);
 
   updateTransaction(db, a.user, a.loose, { tagIds: [tag(a.user)], memo: "mine" }, today);
+  deleteUser(db, a.user);
+  assert.equal(state(), before);
+  assert.deepEqual(rows(db, "PRAGMA foreign_key_check"), []);
+});
+
+test("one user's rules, and every id inside them, are closed to another", (t) => {
+  const { db, a, b } = world(t);
+  const tag = (user) => tagList(db, user).find((item) => item.name === "Tax").id;
+  const anything = { amount: { direction: "out", op: "gt", cents: 0 } };
+  const theirs = saveRule(db, b.user, null, anything, { memo: "theirs" }, { apply: false, overwrite: false }).id;
+  const mine = saveRule(db, a.user, null, anything, { memo: "mine" }, { apply: false, overwrite: false }).id;
+  const state = () => owned(db, b.user) + JSON.stringify(rows(db, "SELECT * FROM rules WHERE user_id = ?", b.user));
+  const before = state();
+
+  assert.deepEqual(ruleList(db, a.user).map((item) => item.id), [mine]);
+  assert.deepEqual(ruleList(db, GONE), []);
+  const preview = previewRule(db, a.user, null, anything, { hide: true });
+  assert.equal(preview.matches, 2);
+  assert.ok(preview.rows.every((row) => row.before.merchant.startsWith("Alpha")));
+
+  for (const id of [theirs, GONE]) {
+    assert.match(message(() => saveRule(db, a.user, id, anything, { hide: true }, { apply: true, overwrite: true })), /no longer available/);
+    assert.match(message(() => setRuleEnabled(db, a.user, id, false)), /no longer available/);
+    assert.match(message(() => deleteRule(db, a.user, id)), /no longer available/);
+    assert.match(message(() => orderRules(db, a.user, [id])), /changed/);
+  }
+  const foreign = [
+    [{ category: { op: "is", ids: [b.category] } }, { hide: true }],
+    [{ account: { op: "is", ids: [b.account] } }, { hide: true }],
+    [anything, { category: b.category }],
+    [anything, { tags: [tag(b.user)] }],
+    [anything, { split: { mode: "percent", parts: [{ value: 5000, category: b.category }, { value: 5000, category: null }] } }],
+  ];
+  for (const [conditions, actions] of foreign) {
+    assert.match(message(() => saveRule(db, a.user, null, conditions, actions, { apply: true, overwrite: true })), /deleted/);
+    assert.match(message(() => previewRule(db, a.user, null, conditions, actions)), /deleted/);
+  }
+  // Ids that reach the table some other way are skipped, not followed.
+  db.prepare("UPDATE rules SET actions = ? WHERE id = ?").run(JSON.stringify({ category: b.category }), mine);
+  assert.ok(ruleList(db, a.user)[0].problem);
+  saveRule(db, a.user, null, anything, { memo: "run" }, { apply: true, overwrite: true });
+  assert.equal(state(), before);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM transactions WHERE category_id = ? AND account_id = ?", b.category, a.account), 0);
+
   deleteUser(db, a.user);
   assert.equal(state(), before);
   assert.deepEqual(rows(db, "PRAGMA foreign_key_check"), []);

@@ -31,6 +31,13 @@ export function ownedRow(db: DatabaseSync, userId: number, id: number) {
   return row;
 }
 
+/** Bits of `user_fields`: what the user set by hand, which rules then leave alone. */
+export const byHand = { memo: 1, tags: 2, hidden: 4, reviewed: 8, split: 16 };
+
+export function markByHand(db: DatabaseSync, ids: number[], bits: number) {
+  db.prepare("UPDATE transactions SET user_fields = user_fields | ? WHERE id IN (SELECT value FROM json_each(?))").run(bits, JSON.stringify(ids));
+}
+
 export const partIds = (db: DatabaseSync, parentId: number) =>
   db.prepare("SELECT id FROM transactions WHERE split_parent_id = ? ORDER BY id").all(parentId).map((row) => Number(row.id));
 

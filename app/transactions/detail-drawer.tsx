@@ -6,8 +6,8 @@ import type { GoalChoice } from "../../server/goals/goals";
 import type { Change } from "../../server/transactions/changes";
 import type { AccountChoice, Named } from "../../server/transactions/choices";
 import type { Detail } from "../../server/transactions/queries";
-import { CategoryChip } from "./category-chip";
 import { AmountDateFields, DeleteButton, MemoField, MerchantField, ReviewToggles, TagField } from "./detail-fields";
+import { DrawerCategory } from "./drawer-category";
 import { GoalSpendPicker } from "./goal-spend-picker";
 import { SplitEditor } from "./split-editor";
 
@@ -30,16 +30,13 @@ export function DetailDrawer({ detail, history, choices, accounts, tags, goals, 
   return <Drawer title={detail.merchant} closeHref={closeHref}>
     <div key={detail.id} className="grid gap-4">
       <ReviewToggles id={detail.id} reviewed={Boolean(detail.reviewed)} hidden={Boolean(detail.hidden)} />
-      <MerchantField key={detail.merchant} id={detail.id} name={detail.merchant} />
+      <MerchantField id={detail.id} name={detail.merchant} />
       <div className="grid gap-1">
         <span className="text-sm text-muted">Original description</span>
         <span className="wrap-anywhere">{detail.original_description}</span>
       </div>
       <AmountDateFields key={`${detail.amount_cents}/${detail.date}`} detail={detail} accounts={accounts} />
-      {!isParent && <div className="grid gap-1">
-        <span className="text-sm text-muted">Category</span>
-        <CategoryChip transactionId={detail.id} merchant={detail.merchant} categoryId={detail.category_id} emptyLabel="Uncategorized" choices={choices} />
-      </div>}
+      {!isParent && <DrawerCategory transactionId={detail.id} merchant={detail.merchant} categoryId={detail.category_id} choices={choices} />}
       <TagField id={detail.id} tags={tags} chosen={detail.tagIds} />
       <MemoField id={detail.id} memo={detail.memo} />
       {detail.pending ? <p className="text-sm text-muted">Pending</p> : null}
@@ -56,7 +53,7 @@ export function DetailDrawer({ detail, history, choices, accounts, tags, goals, 
         <ul className="mt-1 grid gap-2">
           {history.map((change) => <li key={change.id} className="text-sm">
             <span className="wrap-anywhere">{change.field}: {change.old_value || "None"} to {change.new_value || "None"}</span>
-            <span className="block text-muted">{actors[change.actor]} · {dateTime(change.at)}</span>
+            <span className="block text-muted wrap-anywhere">{actors[change.actor]}{change.rule_name ? `: ${change.rule_name}` : ""} · {dateTime(change.at)}</span>
           </li>)}
         </ul>
       </section>

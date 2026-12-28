@@ -3,7 +3,7 @@ import { dateWords } from "../../lib/dates.ts";
 import { money } from "../../lib/finance.ts";
 
 export type Actor = "user" | "sync" | "rule" | "import";
-export type Change = { id: number; field: string; old_value: string; new_value: string; actor: Actor; at: string };
+export type Change = { id: number; field: string; old_value: string; new_value: string; actor: Actor; at: string; rule_name: string | null };
 
 const fields = ["Category", "Merchant", "Date", "Amount", "Account", "Memo", "Tags", "Hidden", "Reviewed", "Status"] as const;
 type State = Record<typeof fields[number], string>;
@@ -28,16 +28,22 @@ function states(db: DatabaseSync, userId: number, ids: number[]) {
   } satisfies State]));
 }
 
-/** Runs `work` and records what it changed on these rows. Call inside the write transaction. */
-export function tracked<T>(db: DatabaseSync, userId: number, ids: number[], actor: Actor, work: () => T, now = new Date()) {
+/** The rule behind each changed field, keyed by row id and field name. */
+export type RuleNames = Map<string, string>;
+
+/** Runs `work` and records what it changed on these rows; a field named in `rules` is credited to that rule. Call inside the write transaction. */
+export function tracked<T>(db: DatabaseSync, userId: number, ids: number[], actor: Actor, work: () => T, now = new Date(), rules?: RuleNames) {
   const before = states(db, userId, ids);
   const result = work();
   const after = states(db, userId, [...before.keys()]);
-  const add = db.prepare("INSERT INTO transaction_changes (user_id, transaction_id, field, old_value, new_value, actor, at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const add = db.prepare(
+    "INSERT INTO transaction_changes (user_id, transaction_id, field, old_value, new_value, actor, at, rule_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   for (const [id, old] of before) {
     const next = after.get(id);
     for (const field of fields) {
-      if (next && next[field] !== old[field]) add.run(userId, id, field, old[field], next[field], actor, now.toISOString());
+      if (!next || next[field] === old[field]) continue;
+      const rule = rules?.get(`${id}:${field}`) ?? null;
+      add.run(userId, id, field, old[field], next[field], rule ? "rule" : actor, now.toISOString(), rule);
     }
   }
   return result;
@@ -45,7 +51,7 @@ export function tracked<T>(db: DatabaseSync, userId: number, ids: number[], acto
 
 export function changeHistory(db: DatabaseSync, userId: number, transactionId: number) {
   return db.prepare(`
-    SELECT id, field, old_value, new_value, actor, at FROM transaction_changes
+    SELECT id, field, old_value, new_value, actor, at, rule_name FROM transaction_changes
     WHERE user_id = ? AND transaction_id = ? ORDER BY id DESC LIMIT 100
   `).all(userId, transactionId).map((row) => ({ ...row })) as Change[];
 }

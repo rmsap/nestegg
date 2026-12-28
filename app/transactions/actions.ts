@@ -21,7 +21,7 @@ import { TransactionError } from "../../server/transactions/store";
 const unavailable = "This transaction or category is no longer available.";
 
 function refresh() {
-  for (const path of ["/transactions", "/budget", "/", "/goals", "/accounts", "/settings/merchants", "/settings/tags"]) revalidatePath(path);
+  for (const path of ["/transactions", "/budget", "/", "/goals", "/accounts", "/settings/merchants", "/settings/tags", "/settings/rules"]) revalidatePath(path);
 }
 
 /** Runs a change and returns its message when it is refused. */
