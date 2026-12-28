@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ChartColumn, ChartPie, Landmark, LayoutDashboard, Link2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Repeat, Settings, Target, TrendingUp, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, ChartColumn, ChartPie, ChartSpline, Landmark, LayoutDashboard, Link2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Repeat, Settings, Target, TrendingUp, Wallet, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -9,7 +9,7 @@ import { Logo } from "./ui/logo";
 import { footerPages, isCurrentPage, mainPages, sidebarCookie, type Page, type PageHref } from "../lib/navigation";
 
 const icons: Record<PageHref, LucideIcon> = {
-  "/": LayoutDashboard, "/accounts": Landmark, "/transactions": ArrowLeftRight, "/cash-flow": ChartColumn, "/reports": ChartPie, "/budget": Wallet, "/recurring": Repeat, "/goals": Target, "/investments": TrendingUp,
+  "/": LayoutDashboard, "/accounts": Landmark, "/transactions": ArrowLeftRight, "/cash-flow": ChartColumn, "/reports": ChartPie, "/budget": Wallet, "/recurring": Repeat, "/goals": Target, "/investments": TrendingUp, "/forecast": ChartSpline,
   "/connections": Link2, "/settings": Settings,
 };
 
